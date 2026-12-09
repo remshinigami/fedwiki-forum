@@ -1020,7 +1020,7 @@
       view.innerHTML = panel(
         'Account Upgrades',
         '<p style="font-size:11.5px;margin-bottom:12px">Paid roles unlock extra capabilities on the board. ' +
-          'Contact the administration with the address fedwiki-information@gmail.com to purchase a role.</p>' +
+          'Per acquistare un ruolo contattare <strong>@govpanel</strong> su Telegram.</p>' +
           '<div class="upgrade-grid">' +
           tiers +
           '</div>'
