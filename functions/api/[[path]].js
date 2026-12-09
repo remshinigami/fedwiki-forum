@@ -111,10 +111,15 @@ async function requireAdmin(env, request) {
   const token = tokenFrom(request);
   if (!token) return { error: err('Admin login required', 401) };
   const sess = await env.DB.prepare('SELECT * FROM admin_sessions WHERE token = ?').bind(token).first();
-  if (!sess) return { error: err('Admin login required', 401) };
-  const res = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(ADMIN_USER).first();
-  if (!res || res.banned) return { error: err('Admin login required', 401) };
-  return { user: res };
+  if (sess) {
+    const res = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(ADMIN_USER).first();
+    if (!res || res.banned) return { error: err('Admin login required', 401) };
+    return { user: res };
+  }
+  const user = await env.DB.prepare('SELECT * FROM users WHERE token = ?').bind(token).first();
+  if (!user || user.banned) return { error: err('Admin login required', 401) };
+  if (user.role !== 'admin') return { error: err('Admin login required', 401) };
+  return { user: user };
 }
 
 // ---------------------------------------------------------------- main router
@@ -168,8 +173,8 @@ export async function onRequest(context) {
       const hash = await sha256Hex(password);
       await env.DB.prepare(
         `INSERT INTO users (username, password, password_hash, role, pfp, banner, bio, banned, ip_address, token, created_at)
-         VALUES (?, ?, ?, 'member', ?, ?, '', 0, ?, ?, ?)`
-      ).bind(username, password, hash, '/logo.png', '/logo.png', clientIp(request), token, Date.now()).run();
+         VALUES (?, ?, ?, 'member', NULL, NULL, '', 0, ?, ?, ?)`
+      ).bind(username, password, hash, clientIp(request), token, Date.now()).run();
 
       const user = await env.DB.prepare('SELECT * FROM users WHERE token = ?').bind(token).first();
       return json({ ok: true, token, user: await publicUser(user, env) });
@@ -201,7 +206,7 @@ export async function onRequest(context) {
       if (!admin) {
         await env.DB.prepare(
           `INSERT INTO users (username, password, password_hash, role, pfp, banner, bio, banned, ip_address, token, created_at)
-           VALUES (?, ?, ?, 'admin', '/logo.png', '/logo.png', '', 0, ?, ?, ?)`
+           VALUES (?, ?, ?, 'admin', NULL, NULL, '', 0, ?, ?, ?)`
         ).bind(ADMIN_USER, ADMIN_PASS, await sha256Hex(ADMIN_PASS), clientIp(request), null, Date.now()).run();
       }
       const token = 'a_' + crypto.randomUUID();

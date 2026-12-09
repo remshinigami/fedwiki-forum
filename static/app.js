@@ -25,7 +25,7 @@
   function api(path, opts) {
     opts = opts || {};
     var headers = { 'Content-Type': 'application/json' };
-    var authToken = opts.admin ? state.adminToken : token();
+    var authToken = opts.admin ? (state.user && state.user.role === 'admin' ? token() : state.adminToken) : token();
     if (authToken) headers['Authorization'] = 'Bearer ' + authToken;
     var body = opts.body ? JSON.stringify(opts.body) : undefined;
     return fetch('/api' + path, {
@@ -236,6 +236,7 @@
 
   function renderAccount() {
     if (!navAccount) return;
+    var profileLink = document.getElementById('navProfile');
     if (state.user) {
       navAccount.innerHTML =
         'Logged in as <a href="/user/' +
@@ -255,13 +256,18 @@
           });
         });
       }
+      if (profileLink) {
+        profileLink.href = '/user/' + encodeURIComponent(state.user.username);
+        profileLink.style.display = '';
+      }
     } else {
       navAccount.innerHTML =
         '<a href="/login" data-link>Login</a> <span class="navsep">|</span> <a href="/register" data-link>Register</a>';
+      if (profileLink) profileLink.style.display = 'none';
     }
 
     var adminLink = document.querySelector('.admin-link');
-    if (adminLink) adminLink.style.display = state.adminAuthed ? '' : 'none';
+    if (adminLink) adminLink.style.display = (state.adminAuthed || (state.user && state.user.role === 'admin')) ? '' : 'none';
   }
 
   function msg(kind, text) {
@@ -412,6 +418,7 @@
             '<div class="searchbar">' +
             '<input type="search" id="homeSearch" placeholder="Search pastes by title or content" value="' + esc(q) + '">' +
             '<button class="btn" id="homeSearchBtn">Search</button>' +
+            '<a href="/upload" data-link class="btn btn-grey">Add Paste</a>' +
             '</div>'
         ) +
         panel(
@@ -1024,7 +1031,7 @@
   // ------------------------------------------------------------ admin
 
   function renderAdmin() {
-    if (!state.adminAuthed) {
+    if (!state.adminAuthed && !(state.user && state.user.role === 'admin')) {
       view.innerHTML = panel(
         'Admin Panel',
         '<div id="adminMsg"></div>' +
