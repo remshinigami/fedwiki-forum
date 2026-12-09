@@ -1341,7 +1341,7 @@
   var adCropState = {};
 
   function adViewportSize() {
-    return { w: 140, h: 260 };
+    return { w: 140, h: 208 };
   }
 
   var adDrag = { active: false, pos: null, startX: 0, startY: 0 };
@@ -1376,7 +1376,7 @@
           '<span style="width:100px;font-size:11px;font-weight:bold;color:var(--text-bright);text-transform:uppercase">' +
           esc(labels[pos]) +
           '</span>' +
-          '<div style="width:140px;height:260px;border:1px solid var(--border);background:#0b0b0b;overflow:hidden;position:relative;flex:0 0 auto" id="adViewport_' + pos + '">' +
+          '<div style="width:140px;height:260px;border:1px solid var(--border);background:#080808;overflow:hidden;position:relative;flex:0 0 auto" id="adViewport_' + pos + '">' +
           '<img class="ad-crop-image" id="adCropImg_' + pos + '" src="' + (src ? esc(src) : '') + '" style="' + imgStyle + '">' +
           '</div>' +
           preview +

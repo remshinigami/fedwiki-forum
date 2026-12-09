@@ -5,17 +5,17 @@
    ============================================================ */
 
 :root {
-  --bg:            #101010;
-  --bg-panel:      #1b1b1b;
-  --bg-head:       #2a2a2a;
-  --bg-row:        #171717;
-  --bg-row-alt:    #1f1f1f;
-  --bg-input:      #0c0c0c;
-  --border:        #3b3b3b;
-  --border-soft:   #2e2e2e;
-  --text:          #c9c9c9;
-  --text-dim:      #8f8f8f;
-  --text-bright:   #ededed;
+  --bg:            #0c0c0c;
+  --bg-panel:      #151515;
+  --bg-head:       #212121;
+  --bg-row:        #121212;
+  --bg-row-alt:    #181818;
+  --bg-input:      #090909;
+  --border:        #2f2f2f;
+  --border-soft:   #242424;
+  --text:          #a0a0a0;
+  --text-dim:      #727272;
+  --text-bright:   #bdbdbd;
   --link:          #6f9fd8;
   --link-hover:    #9cc4f0;
   --blue-bar:      #1d3550;
@@ -74,7 +74,7 @@ a:active  { color: var(--link-hover); }
 /* ---------------- Top bar (logo + nav buttons) ---------------- */
 
 .top-bar {
-  background: #000;
+  background: #000000;
   border-bottom: 1px solid var(--border);
   padding: 14px 0;
   width: 100%;
@@ -134,7 +134,7 @@ a:active  { color: var(--link-hover); }
 }
 
 .navlink.active {
-  background: #101010;
+  background: #0c0c0c;
   border-color: #4a7aab;
   color: #ffffff;
 }
@@ -142,7 +142,7 @@ a:active  { color: var(--link-hover); }
 .navsep   { color: #6f8ba6; font-size: 11px; padding: 0 4px; }
 .navaccount { font-size: 11px; color: #cfe0f2; padding: 0 4px; }
 .navaccount a { color: #cfe0f2; font-weight: bold; }
-.navaccount a:hover { color: #fff; }
+.navaccount a:hover { color: #ffffff; }
 
 /* ---------------- Ad Sidebars ---------------- */
 
@@ -160,7 +160,7 @@ a:active  { color: var(--link-hover); }
   width: 100%;
   background: var(--bg-panel);
   border: 1px solid var(--border);
-  min-height: 420px;
+  min-height: 336px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -239,7 +239,7 @@ table.raw {
 }
 
 table.raw th {
-  background: #262626;
+  background: #1e1e1e;
   border: 1px solid var(--border);
   color: var(--text-bright);
   font-size: 11px;
@@ -257,7 +257,7 @@ table.raw td {
 }
 
 table.raw tbody tr:nth-child(even) { background: var(--bg-row-alt); }
-table.raw tbody tr:hover           { background: #262626; }
+table.raw tbody tr:hover           { background: #1e1e1e; }
 
 table.raw td.num { text-align: center; width: 70px; color: var(--text-dim); }
 table.raw td.date { white-space: nowrap; width: 130px; color: var(--text-dim); }
@@ -296,14 +296,14 @@ table.raw td.author { white-space: nowrap; width: 160px; }
 .pagination a:hover {
   background: var(--btn);
   border-color: var(--btn-hover);
-  color: #fff;
+  color: #ffffff;
   text-decoration: none;
 }
 
 .pagination .current {
   background: var(--blue-bar);
   border-color: #4a7aab;
-  color: #fff;
+  color: #ffffff;
 }
 
 .pagination .disabled {
@@ -320,14 +320,14 @@ table.raw td.author { white-space: nowrap; width: 160px; }
   letter-spacing: .5px;
   padding: 1px 5px;
   margin-left: 5px;
-  border: 1px solid #000;
+  border: 1px solid #000000;
   vertical-align: middle;
 }
 
 .role.officer { color: #08131c; background: var(--officer); }
 .role.fedded  { color: #1b0d14; background: var(--fedded); }
 .role.swatted { color: #1c1704; background: var(--swatted); }
-.role.member  { color: #b9b9b9; background: #3a3a3a; }
+.role.member  { color: #949494; background: #2e2e2e; }
 .role.admin   { color: #1a0707; background: var(--red); }
 
 
@@ -382,7 +382,7 @@ select { width: auto; min-width: 130px; }
   display: inline-block;
   background: var(--btn);
   color: #ffffff;
-  border: 1px solid #101010;
+  border: 1px solid #0c0c0c;
   border-radius: 0;
   padding: 6px 14px;
   font-family: Verdana, Geneva, Tahoma, sans-serif;
@@ -393,14 +393,14 @@ select { width: auto; min-width: 130px; }
   cursor: pointer;
 }
 
-.btn:hover { background: var(--btn-hover); color: #fff; text-decoration: none; }
+.btn:hover { background: var(--btn-hover); color: #ffffff; text-decoration: none; }
 .btn:disabled { opacity: .5; cursor: default; }
 .btn-red { background: #7a2c2c; }
 .btn-red:hover { background: #a03a3a; }
 .btn-green { background: #3d6b33; }
 .btn-green:hover { background: #4e8a41; }
-.btn-grey { background: #3a3a3a; }
-.btn-grey:hover { background: #4a4a4a; }
+.btn-grey { background: #2e2e2e; }
+.btn-grey:hover { background: #3b3b3b; }
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 .form-narrow { max-width: 420px; }
@@ -416,7 +416,7 @@ select { width: auto; min-width: 130px; }
 .pfp-upload img, .banner-upload img {
   display: block;
   border: 1px solid var(--border);
-  background: #0b0b0b;
+  background: #080808;
   transition: opacity 0.2s;
 }
 
@@ -469,13 +469,13 @@ select { width: auto; min-width: 130px; }
 /* ---------------- Paste detail ---------------- */
 
 .paste-body {
-  background: #0b0b0b;
+  background: #080808;
   border: 1px solid var(--border);
   padding: 12px;
   margin: 0;
   font-family: "Courier New", Courier, monospace;
   font-size: 12px;
-  color: #d8d8d8;
+  color: #acacac;
   white-space: pre-wrap;
   word-wrap: break-word;
   overflow-x: auto;
@@ -499,7 +499,7 @@ select { width: auto; min-width: 130px; }
   width: 100%;
   height: 120px;
   border: 1px solid var(--border);
-  background: #0b0b0b;
+  background: #080808;
   object-fit: cover;
   display: block;
 }
@@ -510,7 +510,7 @@ select { width: auto; min-width: 130px; }
   width: 96px;
   height: 96px;
   border: 1px solid var(--border);
-  background: #0b0b0b;
+  background: #080808;
   object-fit: cover;
   flex: 0 0 auto;
 }
@@ -531,7 +531,7 @@ table.raw td.actions .btn { padding: 3px 8px; font-size: 10px; margin-right: 4px
 
 .admin-tabs { display: flex; gap: 4px; margin-bottom: 12px; }
 .admin-tab {
-  background: #232323;
+  background: #1c1c1c;
   border: 1px solid var(--border);
   color: var(--text);
   padding: 6px 14px;
@@ -540,7 +540,7 @@ table.raw td.actions .btn { padding: 3px 8px; font-size: 10px; margin-right: 4px
   text-transform: uppercase;
   cursor: pointer;
 }
-.admin-tab.active { background: var(--blue-bar); color: #fff; border-color: #4a7aab; }
+.admin-tab.active { background: var(--blue-bar); color: #ffffff; border-color: #4a7aab; }
 
 .hash { font-family: "Courier New", Courier, monospace; font-size: 11px; color: #9ab8d8; }
 
