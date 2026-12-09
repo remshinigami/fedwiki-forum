@@ -10,5 +10,6 @@
 /upload     /           200
 /upgrade    /           200
 /admin      /           200
+/tos        /           200
 /paste/*    /           200
 /user/*     /           200

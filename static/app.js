@@ -182,6 +182,7 @@
     { re: /^\/login$/, handler: renderLogin },
     { re: /^\/register$/, handler: renderRegister },
     { re: /^\/upgrade$/, handler: renderUpgrade },
+    { re: /^\/tos$/, handler: renderTos },
     { re: /^\/admin$/, handler: renderAdmin },
   ];
 
@@ -193,10 +194,6 @@
 
   function route() {
     var path = location.pathname;
-    if (path === '/tos') {
-      renderTos();
-      return;
-    }
     setActiveNav(path);
     for (var i = 0; i < routes.length; i++) {
       var m = path.match(routes[i].re);
@@ -267,7 +264,7 @@
     }
 
     var adminLink = document.querySelector('.admin-link');
-    if (adminLink) adminLink.style.display = (state.adminAuthed || (state.user && state.user.role === 'admin')) ? '' : 'none';
+    if (adminLink) adminLink.style.display = (state.adminAuthed || (state.user && state.user.role === 'admin')) ? 'inline' : 'none';
   }
 
   function msg(kind, text) {
@@ -1026,6 +1023,35 @@
           '</div>'
       );
     });
+  }
+
+  // ------------------------------------------------------------ terms of service
+
+  function renderTos() {
+    view.innerHTML = panel(
+      'Terms of Service',
+      '<p class="small" style="margin-bottom:14px"><strong>Last Updated:</strong> December 9, 2026</p>' +
+      '<h2 class="tos-h">1. Acceptance of Terms</h2>' +
+      '<p>By accessing or using the Fedwiki Forum (&ldquo;the Service&rdquo;), you agree to be bound by these Terms. Use of the Service is voluntary.</p>' +
+      '<h2 class="tos-h">2. Law Enforcement Policy</h2>' +
+      '<p>Law enforcement may contact us by email <a href="mailto:fedwiki-information@gmail.com">fedwiki-information@gmail.com</a>. Requests for user information will not be honoured voluntarily; content removal requests may be considered.</p>' +
+      '<h2 class="tos-h">3. Unlawful Content and Liability</h2>' +
+      '<p>Users are solely responsible for the legality of their activity in their jurisdiction. Unlawful content (threats of harm, child sexual abuse material, extortion, sexual exploitation of minors) is strictly prohibited and will be removed. Fedwiki is not liable for indirect or consequential damages arising from use of the service.</p>' +
+      '<h2 class="tos-h">4. Harassment, Swatting, Violence</h2>' +
+      '<p>Absolutely not tolerated. Users who use the platform for illegal purposes, swatting, harassment, or advocating illegal action will be banned. We do not encourage or participate in such conduct.</p>' +
+      '<h2 class="tos-h">5. Defamation Policy</h2>' +
+      '<p>Authors are responsible for defamatory content. Damaging claims about a person or company must be supported by adequate evidence. Truthful statements are not defamation.</p>' +
+      '<h2 class="tos-h">6. Discretionary Policy</h2>' +
+      '<p>Staff may remove spam, malware, personal information of minors under 15, or targeted harassment causing substantial emotional distress.</p>' +
+      '<h2 class="tos-h">7. Removing Content</h2>' +
+      '<p>CSAM and non-consensual intimate imagery are prohibited and removed promptly; report by email with &lsquo;CSAM&rsquo; in the subject. Other unlawful content is removed upon valid legal identification.</p>' +
+      '<h2 class="tos-h">8. Harmful Content</h2>' +
+      '<p>Gore, self-harm, sexually suggestive/pornographic content, and content encouraging harm are prohibited. Fedwiki is not a porn or gore site. Report by email.</p>' +
+      '<h2 class="tos-h">9. Civil Claims</h2>' +
+      '<p>Violations of your rights must be pursued against the author(s) in a competent jurisdiction. Court orders must name the specific author(s), not Fedwiki. Legal process may be sent by email.</p>' +
+      '<hr class="hr">' +
+      '<p class="small">&copy; 2026 Fedwiki. All rights reserved.</p>'
+    );
   }
 
   // ------------------------------------------------------------ admin
