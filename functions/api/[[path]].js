@@ -503,8 +503,12 @@ export async function onRequest(context) {
 
     // ---- media upload (profile picture / banner) ----
     if (path === '/media' && method === 'POST') {
-      const auth = await requireUser(env, request);
-      if (auth.error) return auth.error;
+      let auth = await requireUser(env, request);
+      if (auth.error) {
+        const adminAuth = await requireAdmin(env, request);
+        if (adminAuth.error) return auth.error;
+        auth = { user: adminAuth.user };
+      }
       const body = await readBody(request);
       const kind = body.kind === 'banner' ? 'banner' : 'pfp';
       const dataUrl = String(body.data || '');

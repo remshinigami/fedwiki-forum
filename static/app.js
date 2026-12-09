@@ -1481,7 +1481,7 @@
         var dataUrl = canvas.toDataURL('image/png');
         var match = dataUrl.match(/^data:([a-zA-Z0-9\/+-]+);base64,(.+)$/);
         if (!match) { alert('Crop failed'); return; }
-        api('/media', { method: 'POST', body: { kind: 'banner', data: dataUrl } }).then(function (r) {
+        api('/media', { method: 'POST', admin: true, body: { kind: 'banner', data: dataUrl } }).then(function (r) {
           if (!r.ok) { alert(r.error || 'Crop upload failed'); return; }
           document.getElementById('adMediaRef_' + pos).value = r.ref;
           var preview = document.getElementById('adPreview_' + pos);
