@@ -585,6 +585,16 @@ export async function onRequest(context) {
         return json({ ok: true, users: results.map((u) => ({ ...u, banned: !!u.banned, roleInfo: roleOf(u) })) });
       }
 
+      if (path === '/admin/roles' && method === 'GET') {
+        const auth = await requireAdmin(env, request);
+        if (auth.error) return auth.error;
+        return json({ ok: true, roles: Object.entries(ROLES).map(([key, r]) => ({
+          key, label: r.label, css: r.css, deletions: r.deletions, privates: r.privates,
+          nameChanges: r.nameChanges, canPin: r.canPin, canGif: r.canGif,
+          price: key === 'officer' ? 10 : key === 'fedded' ? 25 : 50,
+        })) });
+      }
+
       const adminUserMatch = path.match(/^\/admin\/users\/([^/]+)\/(ban|role|unban)$/);
       if (adminUserMatch && method === 'POST') {
         const username = decodeURIComponent(adminUserMatch[1]);

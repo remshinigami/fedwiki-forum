@@ -117,8 +117,7 @@
   function roleBadge(role) {
     if (!role || role === 'member') return '';
     var labels = { officer: 'Officer', fedded: 'Fedded', swatted: 'Swatted', admin: 'Admin' };
-    var anim = { admin: ' role-anim', fedded: ' role-anim', swatted: ' role-anim' };
-    return '<span class="role ' + esc(role) + (anim[role] || '') + '">' + esc(labels[role] || role) + '</span>';
+    return '<span class="role ' + esc(role) + '">' + esc(labels[role] || role) + '</span>';
   }
 
   function userNameCell(username, role, banned) {
@@ -1123,6 +1122,7 @@
         'Admin Panel',
         '<div class="admin-tabs">' +
           '<button class="admin-tab active" data-tab="users">Users</button>' +
+          '<button class="admin-tab" data-tab="roles">Roles</button>' +
           '<button class="admin-tab" data-tab="pastes">Pastes</button>' +
           '<button class="admin-tab" data-tab="ads">Ad slots</button>' +
           '<button class="admin-tab" data-tab="logout">Exit panel</button>' +
@@ -1144,6 +1144,7 @@
           for (var j = 0; j < tabs.length; j++) tabs[j].classList.remove('active');
           this.classList.add('active');
           if (t === 'users') loadAdminUsers();
+          else if (t === 'roles') loadAdminRoles();
           else if (t === 'pastes') loadAdminPastes();
           else if (t === 'ads') loadAdminAds();
         });
@@ -1230,6 +1231,41 @@
         });
       }
 
+    });
+  }
+
+  function loadAdminRoles() {
+    var body = document.getElementById('adminBody');
+    if (!body) return;
+    api('/admin/roles', { admin: true }).then(function (data) {
+      if (!data.ok) {
+        body.innerHTML = msg('error', data.error || 'Could not load roles.');
+        return;
+      }
+      var tiers = (data.roles || []).map(function (r) {
+        var perks = [];
+        perks.push(r.deletions + ' paste deletion(s)');
+        perks.push(r.privates + ' private paste(s)');
+        perks.push(r.nameChanges + ' username change(s)');
+        if (r.canPin) perks.push('Pin own paste to top for 1 hour per day');
+        if (r.canGif) perks.push('Upload GIFs (max 10MB) as profile picture or banner');
+        if (r.key === 'officer') perks.push('Role badge is kept permanently');
+        return (
+          '<div class="tier ' + esc(r.css) + '">' +
+          '<h3>' + esc(r.label) + '</h3>' +
+          '<div class="price">&euro;' + r.price + '</div>' +
+          '<ul>' +
+          perks.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') +
+          '</ul>' +
+          '</div>'
+        );
+      }).join('');
+      body.innerHTML =
+        '<div class="panel-head" style="font-size:11px;font-weight:bold;text-transform:uppercase;padding:7px 12px;background:var(--bg-head);border-bottom:1px solid var(--border);color:var(--text-bright)">Roles</div>' +
+        '<div class="panel-body" style="padding:12px">' +
+        '<p class="small" style="margin-bottom:10px">Paid roles and their perks. Role changes for individual users are applied in the <strong>Users</strong> section.</p>' +
+        '<div class="upgrade-grid">' + tiers + '</div>' +
+        '</div>';
     });
   }
 
