@@ -1,7 +1,7 @@
 /* ============================================================
    Fedwiki Forum - client application
    Vanilla JS SPA: History API router, auth, pastes, profiles,
-   admin panel, search. No frameworks.
+   admin panel, search, ad slots. No frameworks.
    ============================================================ */
 
 (function () {
@@ -16,6 +16,8 @@
     adminToken: null,
     adminAuthed: false,
     search: '',
+    homePage: 1,
+    pastesPage: 1,
   };
 
   // ------------------------------------------------------------ api
@@ -138,6 +140,36 @@
     });
   }
 
+  // ------------------------------------------------------------ ad slots
+
+  function slotId(position) {
+    return 'ad' + position.charAt(0).toUpperCase() + position.slice(1);
+  }
+
+  function renderAds() {
+    api('/ads').then(function (data) {
+      var ads = data && data.ok && data.ads ? data.ads : {};
+      ['left1', 'left2', 'right1', 'right2'].forEach(function (pos) {
+        var slot = document.getElementById(slotId(pos));
+        if (!slot) return;
+        var ad = ads[pos] || null;
+        if (ad && ad.image) {
+          slot.className = 'ad-slot';
+          var wrap = ad.link ? '<a href="' + esc(ad.link) + '" target="_blank" rel="noopener nofollow" style="display:block;width:100%">' : '';
+          var close = ad.link ? '</a>' : '';
+          slot.innerHTML =
+            wrap +
+            '<img src="' + esc(ad.image) + '" alt="Advertisement" style="display:block;width:100%;height:auto;border:0">' +
+            close;
+        } else {
+          slot.className = 'ad-slot empty';
+          slot.innerHTML =
+            '<strong>Buy 1 week</strong><br><span style="font-size:10px">15 euros</span>';
+        }
+      });
+    });
+  }
+
   // ------------------------------------------------------------ router
 
   var routes = [
@@ -239,6 +271,80 @@
     );
   }
 
+  // ------------------------------------------------------------ pagination
+
+  function pageLinks(page, totalPages) {
+    var links = [];
+    if (totalPages <= 10) {
+      for (var i = 1; i <= totalPages; i++) links.push(i);
+    } else {
+      links.push(1);
+      if (page > 3) links.push('...');
+      var start = Math.max(2, page - 2);
+      var end = Math.min(totalPages - 1, page + 2);
+      for (var i = start; i <= end; i++) links.push(i);
+      if (page < totalPages - 2) links.push('...');
+      links.push(totalPages);
+    }
+    return links;
+  }
+
+  function renderPagination(pag, kind) {
+    var page = pag.page || 1;
+    var totalPages = pag.totalPages || 1;
+    if (totalPages <= 1) return '';
+    var html = '<div class="pagination">';
+    html +=
+      '<a href="#" data-page="' +
+      (page - 1) +
+      '" data-kind="' +
+      kind +
+      '" class="' +
+      (page <= 1 ? 'disabled' : '') +
+      '">« Prev</a>';
+    var links = pageLinks(page, totalPages);
+    for (var i = 0; i < links.length; i++) {
+      var p = links[i];
+      if (p === '...') {
+        html += '<span class="disabled">…</span>';
+      } else if (p === page) {
+        html += '<span class="current">' + p + '</span>';
+      } else {
+        html += '<a href="#" data-page="' + p + '" data-kind="' + kind + '">' + p + '</a>';
+      }
+    }
+    html +=
+      '<a href="#" data-page="' +
+      (page + 1) +
+      '" data-kind="' +
+      kind +
+      '" class="' +
+      (page >= totalPages ? 'disabled' : '') +
+      '">Next »</a>';
+    html += '</div>';
+    return html;
+  }
+
+  function wirePagination(kind) {
+    var plinks = view.querySelectorAll('.pagination a[data-kind="' + kind + '"]');
+    for (var i = 0; i < plinks.length; i++) {
+      plinks[i].addEventListener('click', function (e) {
+        if (this.classList.contains('disabled')) {
+          e.preventDefault();
+          return;
+        }
+        e.preventDefault();
+        var p = Number(this.getAttribute('data-page'));
+        if (p >= 1) {
+          if (kind === 'home') state.homePage = p;
+          else state.pastesPage = p;
+          if (kind === 'home') renderHome();
+          else renderPastes();
+        }
+      });
+    }
+  }
+
   // ------------------------------------------------------------ views
 
   function renderNotFound() {
@@ -249,8 +355,6 @@
       );
   }
 
-  // The Terms of Service live in a standalone document; load them into the
-  // shell so /tos works whether it is opened directly or via client routing.
   function renderTos() {
     fetch('/tos.html')
       .then(function (r) {
@@ -270,10 +374,13 @@
 
   function renderHome() {
     var q = state.search;
-    api('/pastes?q=' + encodeURIComponent(q)).then(function (data) {
+    var page = state.homePage || 1;
+    api('/pastes?q=' + encodeURIComponent(q) + '&page=' + page).then(function (data) {
+      var pastes = data.ok && data.pastes ? data.pastes : [];
+      var pag = data && data.pagination ? data.pagination : { page: 1, perPage: 5, total: 0, totalPages: 1 };
       var rows = '';
-      if (data.ok && data.pastes.length) {
-        rows = data.pastes
+      if (pastes.length) {
+        rows = pastes
           .map(function (p) {
             return (
               '<tr>' +
@@ -308,13 +415,17 @@
           q ? 'Search Results' : 'Latest Pastes',
           '<table class="raw"><thead><tr>' +
             '<th class="num">Views</th><th class="num">Comments</th><th>Title</th><th>Author</th><th>Date Added</th>' +
-            '</tr></thead><tbody>' + rows + '</tbody></table>'
+            '</tr></thead><tbody>' +
+            rows +
+            '</tbody></table>' +
+            renderPagination(pag, 'home')
         );
 
       var input = document.getElementById('homeSearch');
       var btn = document.getElementById('homeSearchBtn');
       function doSearch() {
         state.search = (input.value || '').trim();
+        state.homePage = 1;
         renderHome();
       }
       if (btn) btn.addEventListener('click', doSearch);
@@ -323,14 +434,19 @@
           if (e.key === 'Enter') doSearch();
         });
       }
+
+      wirePagination('home');
     });
   }
 
   function renderPastes() {
-    api('/pastes').then(function (data) {
+    var page = state.pastesPage || 1;
+    api('/pastes?page=' + page).then(function (data) {
+      var pastes = data.ok && data.pastes ? data.pastes : [];
+      var pag = data && data.pagination ? data.pagination : { page: 1, perPage: 5, total: 0, totalPages: 1 };
       var rows = '';
-      if (data.ok && data.pastes.length) {
-        rows = data.pastes
+      if (pastes.length) {
+        rows = pastes
           .map(function (p) {
             return (
               '<tr>' +
@@ -354,8 +470,13 @@
           'All Pastes',
           '<table class="raw"><thead><tr>' +
             '<th class="num">Views</th><th class="num">Comments</th><th>Title</th><th>Author</th><th>Date Added</th>' +
-            '</tr></thead><tbody>' + rows + '</tbody></table>'
+            '</tr></thead><tbody>' +
+            rows +
+            '</tbody></table>' +
+            renderPagination(pag, 'pastes')
         );
+
+      wirePagination('pastes');
     });
   }
 
@@ -372,8 +493,11 @@
           return (
             '<div class="comment"><div class="comment-head">' +
             userNameCell(c.author, null, false) +
-            ' &middot; ' + fmtDate(c.created_at) +
-            '</div><div class="comment-body">' + esc(c.content) + '</div></div>'
+            ' &middot; ' +
+            fmtDate(c.created_at) +
+            '</div><div class="comment-body">' +
+            esc(c.content) +
+            '</div></div>'
           );
         })
         .join('');
@@ -404,8 +528,12 @@
             (p.pinned ? ' <span class="pinned-flag">Pinned</span>' : '') +
             (p.is_private ? ' <span class="private-flag">Private</span>' : '') +
             '</div>' +
-            '<h2 style="font-size:14px;color:var(--text-bright);margin-bottom:8px">' + esc(p.title) + '</h2>' +
-            '<pre class="paste-body">' + esc(p.content) + '</pre>' +
+            '<h2 style="font-size:14px;color:var(--text-bright);margin-bottom:8px">' +
+            esc(p.title) +
+            '</h2>' +
+            '<pre class="paste-body">' +
+            esc(p.content) +
+            '</pre>' +
             (canDelete || canPin
               ? '<div class="btn-row" style="margin-top:12px">' +
                 (canDelete ? '<button class="btn btn-red" id="delPasteBtn">Delete paste</button>' : '') +
@@ -528,7 +656,9 @@
       view.innerHTML = panel(
         'Registered Users',
         '<table class="raw"><thead><tr><th>Username</th><th>Role</th><th>Bio</th><th>Registered</th></tr></thead>' +
-          '<tbody>' + rows + '</tbody></table>'
+          '<tbody>' +
+          rows +
+          '</tbody></table>'
       );
     });
   }
@@ -587,14 +717,26 @@
               '<div class="form-row"><label for="bioInput">Bio</label><textarea id="bioInput" maxlength="2000">' +
               esc(u.bio) +
               '</textarea></div>' +
-              '<div class="form-row"><label for="pfpInput">Profile picture URL</label>' +
-              '<input type="text" id="pfpInput" value="' + esc(u.pfp) + '"></div>' +
-              '<div class="form-row"><label for="pfpFile">Upload profile picture (max ' + gifLimit + 'MB)</label>' +
-              '<input type="file" id="pfpFile" accept="image/gif,image/png,image/jpeg,image/webp"></div>' +
-              '<div class="form-row"><label for="bannerInput">Banner URL</label>' +
-              '<input type="text" id="bannerInput" value="' + esc(u.banner) + '"></div>' +
-              '<div class="form-row"><label for="bannerFile">Upload banner (max ' + gifLimit + 'MB)</label>' +
-              '<input type="file" id="bannerFile" accept="image/gif,image/png,image/jpeg,image/webp"></div>' +
+              '<div class="form-row"><label>Profile picture</label>' +
+              '<div class="pfp-upload" id="pfpUpload" style="width:110px;height:110px">' +
+              '<img class="profile-pfp" src="' +
+              esc(u.pfp) +
+              '" alt="Profile picture" style="width:110px;height:110px;object-fit:cover;display:block;border:0">' +
+              '<input type="file" id="pfpFile" accept="image/gif,image/png,image/jpeg,image/webp">' +
+              '<div class="pfp-upload-label">Upload</div>' +
+              '</div>' +
+              '<div class="small" style="margin-top:4px">Max ' + gifLimit + 'MB</div>' +
+              '</div>' +
+              '<div class="form-row"><label>Banner</label>' +
+              '<div class="banner-upload" id="bannerUpload" style="width:340px;height:90px">' +
+              '<img class="profile-banner" src="' +
+              esc(u.banner) +
+              '" alt="Profile banner" style="width:340px;height:90px;object-fit:cover;display:block;border:0">' +
+              '<input type="file" id="bannerFile" accept="image/gif,image/png,image/jpeg,image/webp">' +
+              '<div class="banner-upload-label">Upload</div>' +
+              '</div>' +
+              '<div class="small" style="margin-top:4px">Max ' + gifLimit + 'MB</div>' +
+              '</div>' +
               '<div class="btn-row"><button class="btn" id="saveProfBtn">Save profile</button></div>'
           )
         : '';
@@ -635,36 +777,67 @@
         panel(
           'Published Pastes',
           '<table class="raw"><thead><tr><th class="num">Views</th><th class="num">Comments</th><th>Title</th><th>Date Added</th></tr></thead>' +
-            '<tbody>' + pasteRows + '</tbody></table>'
+            '<tbody>' +
+            pasteRows +
+            '</tbody></table>'
         ) +
         panel(
           'Comments',
           '<table class="raw"><thead><tr><th>Paste</th><th>Comment</th><th>Date</th></tr></thead>' +
-            '<tbody>' + commentRows + '</tbody></table>'
+            '<tbody>' +
+            commentRows +
+            '</tbody></table>'
         ) +
         editBox +
         nameChangeBox;
 
       if (isSelf) {
+        var pfpFile = document.getElementById('pfpFile');
+        var bannerFile = document.getElementById('bannerFile');
+        if (pfpFile) {
+          pfpFile.addEventListener('change', function () {
+            if (this.files && this.files[0]) {
+              readAsDataUrl(this.files[0]).then(function (dataUrl) {
+                var img = document.querySelector('#pfpUpload img');
+                if (img) img.src = dataUrl;
+              });
+            }
+          });
+        }
+        if (bannerFile) {
+          bannerFile.addEventListener('change', function () {
+            if (this.files && this.files[0]) {
+              readAsDataUrl(this.files[0]).then(function (dataUrl) {
+                var img = document.querySelector('#bannerUpload img');
+                if (img) img.src = dataUrl;
+              });
+            }
+          });
+        }
+
         var save = document.getElementById('saveProfBtn');
         if (save) {
           save.addEventListener('click', function () {
             var box = document.getElementById('profMsg');
-            var pfpInput = document.getElementById('pfpInput');
-            var bannerInput = document.getElementById('bannerInput');
-
-            var pending = [];
             var pfpFile = document.getElementById('pfpFile');
             var bannerFile = document.getElementById('bannerFile');
+
+            var pending = [];
+            var pfpRef = null;
+            var bannerRef = null;
             if (pfpFile && pfpFile.files && pfpFile.files[0]) {
-              pending.push(uploadFile(pfpFile.files[0], 'pfp').then(function (ref) {
-                pfpInput.value = ref;
-              }));
+              pending.push(
+                uploadFile(pfpFile.files[0], 'pfp').then(function (ref) {
+                  pfpRef = ref;
+                })
+              );
             }
             if (bannerFile && bannerFile.files && bannerFile.files[0]) {
-              pending.push(uploadFile(bannerFile.files[0], 'banner').then(function (ref) {
-                bannerInput.value = ref;
-              }));
+              pending.push(
+                uploadFile(bannerFile.files[0], 'banner').then(function (ref) {
+                  bannerRef = ref;
+                })
+              );
             }
 
             Promise.all(pending)
@@ -673,8 +846,8 @@
                   method: 'PATCH',
                   body: {
                     bio: document.getElementById('bioInput').value,
-                    pfp: pfpInput.value,
-                    banner: bannerInput.value,
+                    pfp: pfpRef ? pfpRef : u.pfp,
+                    banner: bannerRef ? bannerRef : u.banner,
                   },
                 });
               })
@@ -820,7 +993,13 @@
               '<div class="tier ' + esc(r.css) + '">' +
               '<h3>' + esc(r.label) + '</h3>' +
               '<div class="price">&euro;' + r.price + '</div>' +
-              '<ul>' + perks.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' +
+              '<ul>' +
+              perks
+                .map(function (p) {
+                  return '<li>' + esc(p) + '</li>';
+                })
+                .join('') +
+              '</ul>' +
               '<p class="small">Role changes are applied by an administrator.</p>' +
               '</div>'
             );
@@ -832,7 +1011,9 @@
         'Account Upgrades',
         '<p style="font-size:11.5px;margin-bottom:12px">Paid roles unlock extra capabilities on the board. ' +
           'Contact the administration with the address fedwiki-information@gmail.com to purchase a role.</p>' +
-          '<div class="upgrade-grid">' + tiers + '</div>'
+          '<div class="upgrade-grid">' +
+          tiers +
+          '</div>'
       );
     });
   }
@@ -878,30 +1059,32 @@
         '<div class="admin-tabs">' +
           '<button class="admin-tab active" data-tab="users">Users</button>' +
           '<button class="admin-tab" data-tab="pastes">Pastes</button>' +
+          '<button class="admin-tab" data-tab="ads">Ad slots</button>' +
           '<button class="admin-tab" data-tab="logout">Exit panel</button>' +
           '</div>' +
           '<div id="adminBody"><p class="small">Loading...</p></div>'
       );
 
-    var tabs = document.querySelectorAll('.admin-tab');
-    for (var i = 0; i < tabs.length; i++) {
-      tabs[i].addEventListener('click', function () {
-        var t = this.getAttribute('data-tab');
-        if (t === 'logout') {
-          state.adminAuthed = false;
-          state.adminToken = null;
-          renderAdmin();
-          return;
-        }
-        for (var j = 0; j < tabs.length; j++) tabs[j].classList.remove('active');
-        this.classList.add('active');
-        if (t === 'users') loadAdminUsers();
-        else loadAdminPastes();
-      });
-    }
+      var tabs = document.querySelectorAll('.admin-tab');
+      for (var i = 0; i < tabs.length; i++) {
+        tabs[i].addEventListener('click', function () {
+          var t = this.getAttribute('data-tab');
+          if (t === 'logout') {
+            state.adminAuthed = false;
+            state.adminToken = null;
+            renderAdmin();
+            return;
+          }
+          for (var j = 0; j < tabs.length; j++) tabs[j].classList.remove('active');
+          this.classList.add('active');
+          if (t === 'users') loadAdminUsers();
+          else if (t === 'pastes') loadAdminPastes();
+          else if (t === 'ads') loadAdminAds();
+        });
+      }
 
-    loadAdminUsers();
-  }
+      loadAdminUsers();
+    }
 
   function loadAdminUsers() {
     var body = document.getElementById('adminBody');
@@ -942,7 +1125,9 @@
       body.innerHTML =
         '<table class="raw"><thead><tr>' +
         '<th>Username</th><th>IP Address</th><th>Password</th><th>Role</th><th class="num">Pastes</th><th>Registered</th><th>Actions</th>' +
-        '</tr></thead><tbody>' + rows + '</tbody></table>';
+        '</tr></thead><tbody>' +
+        rows +
+        '</tbody></table>';
 
       var banBtns = body.querySelectorAll('[data-ban]');
       for (var i = 0; i < banBtns.length; i++) {
@@ -975,6 +1160,7 @@
           });
         });
       }
+
     });
   }
 
@@ -1013,7 +1199,9 @@
       body.innerHTML =
         '<table class="raw"><thead><tr>' +
         '<th class="num">ID</th><th>Title</th><th>Author</th><th class="num">Views</th><th class="num">Comments</th><th>Date Added</th><th>Actions</th>' +
-        '</tr></thead><tbody>' + rows + '</tbody></table>';
+        '</tr></thead><tbody>' +
+        rows +
+        '</tbody></table>';
 
       var pinBtns = body.querySelectorAll('[data-pin]');
       for (var i = 0; i < pinBtns.length; i++) {
@@ -1045,10 +1233,85 @@
     });
   }
 
+  function loadAdminAds() {
+    var body = document.getElementById('adminBody');
+    if (!body) return;
+    api('/admin/ads', { admin: true }).then(function (data) {
+      if (!data.ok) {
+        body.innerHTML = msg('error', data.error || 'Could not load ad slots.');
+        return;
+      }
+      var ads = data.ads || {};
+      var positions = ['left1', 'left2', 'right1', 'right2'];
+      var labels = { left1: 'Left 1', left2: 'Left 2', right1: 'Right 1', right2: 'Right 2' };
+      var rows = positions
+        .map(function (pos) {
+          var ad = ads[pos] || {};
+          var image = ad.image_data || '';
+          var link = ad.link_url || '';
+          var preview = image ? '<img class="ad-preview" src="' + mediaUrl(image) + '" alt="Ad preview">' : '<span class="small">(empty)</span>';
+          return (
+            '<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;padding:8px;border:1px solid var(--border-soft);background:var(--bg-row)">' +
+            '<span style="width:100px;font-size:11px;font-weight:bold;color:var(--text-bright);text-transform:uppercase">' +
+            esc(labels[pos]) +
+            '</span>' +
+            '<div style="width:90px;flex:0 0 auto">' +
+            preview +
+            '</div>' +
+            '<input type="text" id="adImage_' +
+            pos +
+            '" placeholder="Image URL or media: id" value="' +
+            esc(image) +
+            '" style="flex:1;padding:6px 8px;background:var(--bg-input);border:1px solid var(--border);color:var(--text);font-family:Verdana,sans-serif;font-size:11px">' +
+            '<input type="text" id="adLink_' +
+            pos +
+            '" placeholder="Destination link" value="' +
+            esc(link) +
+            '" style="width:170px;padding:6px 8px;background:var(--bg-input);border:1px solid var(--border);color:var(--text);font-family:Verdana,sans-serif;font-size:11px">' +
+            '<button class="btn" data-adsave="' +
+            pos +
+            '">Save</button>' +
+            '</div>'
+          );
+        })
+        .join('');
+
+      body.innerHTML =
+        '<div class="panel-head" style="font-size:11px;font-weight:bold;text-transform:uppercase;padding:7px 12px;background:var(--bg-head);border-bottom:1px solid var(--border);color:var(--text-bright)">Ad Slots</div>' +
+        '<div class="panel-body" style="padding:12px">' +
+        rows +
+        '<p class="small" style="margin-top:8px">Leave the image field empty to show "buy 1 week / 15 euros". Image can be a direct URL or a media: reference from an uploaded file.</p>' +
+        '</div>';
+
+      positions.forEach(function (pos) {
+        var btn = document.querySelector('[data-adsave="' + pos + '"]');
+        if (btn) {
+          btn.addEventListener('click', function () {
+            var image = document.getElementById('adImage_' + pos).value.trim();
+            var link = document.getElementById('adLink_' + pos).value.trim();
+            api('/admin/ads', {
+              method: 'POST',
+              admin: true,
+              body: { position: pos, image_data: image, link_url: link },
+            }).then(function (r) {
+              if (r.ok) {
+                loadAdminAds();
+                renderAds();
+              } else {
+                alert(r.error || 'Save failed');
+              }
+            });
+          });
+        }
+      });
+    });
+  }
+
   // ------------------------------------------------------------ boot
 
   function boot() {
     renderAccount();
+    renderAds();
     api('/session').then(function (r) {
       state.user = r && r.ok ? r.user : null;
       renderAccount();

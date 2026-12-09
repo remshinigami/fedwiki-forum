@@ -76,6 +76,14 @@ CREATE TABLE IF NOT EXISTS admin_sessions (
   created_at INTEGER NOT NULL DEFAULT 0
 );
 
+-- ad slots: 4 positions (left1, left2, right1, right2)
+CREATE TABLE IF NOT EXISTS ad_slots (
+  position   TEXT PRIMARY KEY,
+  image_data TEXT,        -- media:<id> or empty
+  link_url   TEXT,        -- destination URL
+  updated_at INTEGER NOT NULL DEFAULT 0
+);
+
 -- uploaded profile images / banners, chunked to stay under D1 row limits
 CREATE TABLE IF NOT EXISTS media (
   id         TEXT PRIMARY KEY,

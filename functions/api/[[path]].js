@@ -16,10 +16,15 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 // ---------------------------------------------------------------- helpers
 
 function json(data, status = 200, headers = {}) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers },
-  });
+  const corsHeaders = {
+    'Access-Control-Allow-Origin': 'https://fedwiki-forum.pages.dev',
+    'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Credentials': 'true',
+    'Content-Type': 'application/json; charset=utf-8',
+    ...headers,
+  };
+  return new Response(JSON.stringify(data), { status, headers: corsHeaders });
 }
 
 function err(message, status = 400) {
@@ -120,6 +125,20 @@ export async function onRequest(context) {
   const path = url.pathname.replace(/^\/api/, '') || '/';
   const method = request.method.toUpperCase();
 
+  // Handle CORS preflight
+  if (method === 'OPTIONS') {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Origin': 'https://fedwiki-forum.pages.dev',
+        'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+        'Access-Control-Allow-Credentials': 'true',
+        'Access-Control-Max-Age': '86400',
+      },
+    });
+  }
+
   try {
     // ---- session ----
     if (path === '/session' && method === 'GET') {
@@ -192,10 +211,43 @@ export async function onRequest(context) {
       return json({ ok: true, token, user: await publicUser(fresh, env) });
     }
 
+    // ---- ad slots ----
+    if (path === '/ads' && method === 'GET') {
+      const { results } = await env.DB.prepare('SELECT position, image_data, link_url FROM ad_slots').all();
+      const ads = { left1: null, left2: null, right1: null, right2: null };
+      for (const r of results || []) {
+        ads[r.position] = {
+          position: r.position,
+          image: r.image_data ? (r.image_data.startsWith('media:') ? '/api/media/' + r.image_data.slice(6) : r.image_data) : null,
+          link: r.link_url || null,
+        };
+      }
+      return json({ ok: true, ads });
+    }
+
+    if (path === '/ads' && method === 'POST') {
+      const auth = await requireAdmin(env, request);
+      if (auth.error) return auth.error;
+      const body = await readBody(request);
+      const position = body.position;
+      if (!['left1', 'left2', 'right1', 'right2'].includes(position)) return err('Invalid position');
+      const imageData = body.image_data || '';
+      const linkUrl = body.link_url || '';
+      await env.DB.prepare(
+        `INSERT INTO ad_slots (position, image_data, link_url, updated_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(position) DO UPDATE SET image_data=?, link_url=?, updated_at=?`
+      ).bind(position, imageData, linkUrl, Date.now(), imageData, linkUrl, Date.now()).run();
+      return json({ ok: true });
+    }
+
     // ---- pastes ----
     if (path === '/pastes' && method === 'GET') {
       const q = (url.searchParams.get('q') || '').trim();
       const author = (url.searchParams.get('author') || '').trim();
+      const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10));
+      const perPage = 5;
+      const offset = (page - 1) * perPage;
+
       let sql = `SELECT p.id, p.title, p.author, p.views, p.comment_count, p.is_private, p.one_time,
                         p.pinned, p.pin_until, p.created_at,
                         u.role AS author_role, u.banned AS author_banned
@@ -204,9 +256,21 @@ export async function onRequest(context) {
       const binds = [];
       if (q) { sql += ` AND (p.title LIKE ? OR p.content LIKE ?)`; binds.push(`%${q}%`, `%${q}%`); }
       if (author) { sql += ` AND p.author = ?`; binds.push(author); }
-      sql += ` ORDER BY (p.pinned = 1 AND (p.pin_until = 0 OR p.pin_until > ${Date.now()})) DESC, p.created_at DESC LIMIT 200`;
+      sql += ` ORDER BY (p.pinned = 1 AND (p.pin_until = 0 OR p.pin_until > ${Date.now()})) DESC, p.created_at DESC LIMIT ? OFFSET ?`;
+      binds.push(perPage, offset);
+
       const { results } = await env.DB.prepare(sql).bind(...binds).all();
-      return json({ ok: true, pastes: results.map(shapePaste) });
+
+      // Get total count for pagination
+      let countSql = `SELECT COUNT(*) as total FROM pastes p WHERE p.is_private = 0`;
+      const countBinds = [];
+      if (q) { countSql += ` AND (p.title LIKE ? OR p.content LIKE ?)`; countBinds.push(`%${q}%`, `%${q}%`); }
+      if (author) { countSql += ` AND p.author = ?`; countBinds.push(author); }
+      const countRes = await env.DB.prepare(countSql).bind(...countBinds).first();
+      const total = countRes?.total || 0;
+      const totalPages = Math.ceil(total / perPage);
+
+      return json({ ok: true, pastes: results.map(shapePaste), pagination: { page, perPage, total, totalPages } });
     }
 
     if (path === '/pastes' && method === 'POST') {
@@ -243,7 +307,9 @@ export async function onRequest(context) {
 
       if (method === 'GET') {
         const paste = await env.DB.prepare(
-          `SELECT p.*, u.role AS author_role, u.banned AS author_banned
+          `SELECT p.id, p.title, p.content, p.author, p.views, p.comment_count, p.is_private, p.one_time,
+                  p.consumed, p.pinned, p.pin_until, p.created_at,
+                  u.role AS author_role, u.banned AS author_banned
            FROM pastes p LEFT JOIN users u ON u.username = p.author WHERE p.id = ?`
         ).bind(id).first();
         if (!paste) return err('Paste not found', 404);
@@ -362,8 +428,8 @@ export async function onRequest(context) {
         if (auth.user.username.toLowerCase() !== username.toLowerCase()) return err('Not allowed', 403);
         const body = await readBody(request);
         const bio = String(body.bio ?? auth.user.bio).slice(0, 2000);
-        const pfp = String(body.pfp ?? auth.user.pfp).slice(0, 400);
-        const banner = String(body.banner ?? auth.user.banner).slice(0, 400);
+        const pfp = body.pfp ? String(body.pfp).slice(0, 400) : auth.user.pfp;
+        const banner = body.banner ? String(body.banner).slice(0, 400) : auth.user.banner;
         await env.DB.prepare('UPDATE users SET bio = ?, pfp = ?, banner = ? WHERE id = ?')
           .bind(bio, pfp, banner, auth.user.id).run();
         const fresh = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(auth.user.id).first();
@@ -419,6 +485,15 @@ export async function onRequest(context) {
         .bind(auth.user.username, id, today, Date.now()).run();
       await env.DB.prepare('UPDATE pastes SET pinned = 1, pin_until = ? WHERE id = ?').bind(Date.now() + 3600 * 1000, id).run();
       return json({ ok: true, until: Date.now() + 3600 * 1000 });
+    }
+
+    // ---- upgrade info ----
+    if (path === '/upgrade' && method === 'GET') {
+      return json({ ok: true, roles: Object.entries(ROLES).map(([key, r]) => ({
+        key, label: r.label, css: r.css, deletions: r.deletions, privates: r.privates,
+        nameChanges: r.nameChanges, canPin: r.canPin, canGif: r.canGif,
+        price: key === 'officer' ? 10 : key === 'fedded' ? 25 : 50,
+      })) });
     }
 
     // ---- media upload (profile picture / banner) ----
@@ -482,17 +557,9 @@ export async function onRequest(context) {
           'Content-Type': meta.mime,
           'Content-Length': String(bytes.length),
           'Cache-Control': 'public, max-age=31536000, immutable',
+          'Access-Control-Allow-Origin': 'https://fedwiki-forum.pages.dev',
         },
       });
-    }
-
-    // ---- upgrade info ----
-    if (path === '/upgrade' && method === 'GET') {
-      return json({ ok: true, roles: Object.entries(ROLES).map(([key, r]) => ({
-        key, label: r.label, css: r.css, deletions: r.deletions, privates: r.privates,
-        nameChanges: r.nameChanges, canPin: r.canPin, canGif: r.canGif,
-        price: key === 'officer' ? 10 : key === 'fedded' ? 25 : 50,
-      })) });
     }
 
     // ---- admin ----
@@ -514,6 +581,11 @@ export async function onRequest(context) {
         const username = decodeURIComponent(adminUserMatch[1]);
         const action = adminUserMatch[2];
         const body = await readBody(request);
+
+        // Prevent admin self-ban
+        if (username.toLowerCase() === ADMIN_USER.toLowerCase() && (action === 'ban' || action === 'unban')) {
+          return err('Cannot ban/unban the admin account', 403);
+        }
 
         if (action === 'ban' || action === 'unban') {
           const banned = action === 'ban' ? 1 : 0;
@@ -559,6 +631,25 @@ export async function onRequest(context) {
           await env.DB.prepare('UPDATE pastes SET pinned = ? WHERE id = ?').bind(body.pinned ? 1 : 0, id).run();
           return json({ ok: true });
         }
+      }
+
+      // Admin ad slots management
+      if (path === '/admin/ads' && method === 'GET') {
+        const { results } = await env.DB.prepare('SELECT position, image_data, link_url, updated_at FROM ad_slots ORDER BY position').all();
+        return json({ ok: true, ads: results });
+      }
+
+      if (path === '/admin/ads' && method === 'POST') {
+        const body = await readBody(request);
+        const position = body.position;
+        if (!['left1', 'left2', 'right1', 'right2'].includes(position)) return err('Invalid position');
+        const imageData = body.image_data || '';
+        const linkUrl = body.link_url || '';
+        await env.DB.prepare(
+          `INSERT INTO ad_slots (position, image_data, link_url, updated_at) VALUES (?, ?, ?, ?)
+           ON CONFLICT(position) DO UPDATE SET image_data=?, link_url=?, updated_at=?`
+        ).bind(position, imageData, linkUrl, Date.now(), imageData, linkUrl, Date.now()).run();
+        return json({ ok: true });
       }
     }
 
