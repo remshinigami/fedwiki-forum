@@ -2,10 +2,10 @@
   "name": "fedwiki-forum",
   "version": "1.0.0",
   "description": "Retro 2000s style web forum with Cloudflare D1 database",
-  "main": "functions/index.js",
+  "private": true,
   "scripts": {
-    "deploy": "wrangler publish",
-    "start": "wrangler dev"
+    "deploy": "wrangler pages deploy static --project-name fedwiki-forum --branch main",
+    "dev": "wrangler pages dev static"
   },
   "dependencies": {},
   "devDependencies": {

@@ -1,0 +1,95 @@
+-- Fedwiki Forum - Cloudflare D1 (SQLite) schema
+
+CREATE TABLE IF NOT EXISTS users (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  username      TEXT NOT NULL UNIQUE,
+  password      TEXT NOT NULL DEFAULT '',
+  password_hash TEXT NOT NULL DEFAULT '',
+  role          TEXT NOT NULL DEFAULT 'member',
+  pfp           TEXT NOT NULL DEFAULT '/logo.png',
+  banner        TEXT NOT NULL DEFAULT '/logo.png',
+  bio           TEXT NOT NULL DEFAULT '',
+  banned        INTEGER NOT NULL DEFAULT 0,
+  ip_address    TEXT NOT NULL DEFAULT 'unknown',
+  token         TEXT UNIQUE,
+  created_at    INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_users_username ON users (lower(username));
+CREATE INDEX IF NOT EXISTS idx_users_token ON users (token);
+
+CREATE TABLE IF NOT EXISTS pastes (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  title         TEXT NOT NULL,
+  content       TEXT NOT NULL,
+  author        TEXT NOT NULL,
+  views         INTEGER NOT NULL DEFAULT 0,
+  comment_count INTEGER NOT NULL DEFAULT 0,
+  is_private    INTEGER NOT NULL DEFAULT 0,
+  one_time      INTEGER NOT NULL DEFAULT 0,
+  consumed      INTEGER NOT NULL DEFAULT 0,
+  pinned        INTEGER NOT NULL DEFAULT 0,
+  pin_until     INTEGER NOT NULL DEFAULT 0,
+  created_at    INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_pastes_author ON pastes (author);
+CREATE INDEX IF NOT EXISTS idx_pastes_created ON pastes (created_at);
+
+CREATE TABLE IF NOT EXISTS comments (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  paste_id   INTEGER NOT NULL,
+  author     TEXT NOT NULL,
+  content    TEXT NOT NULL,
+  created_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_comments_paste ON comments (paste_id);
+CREATE INDEX IF NOT EXISTS idx_comments_author ON comments (author);
+
+-- quota ledgers
+CREATE TABLE IF NOT EXISTS deletions (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  username   TEXT NOT NULL,
+  paste_id   INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS name_changes (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  username   TEXT NOT NULL,
+  old_name   TEXT NOT NULL DEFAULT '',
+  new_name   TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS self_pins (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  username   TEXT NOT NULL,
+  paste_id   INTEGER NOT NULL,
+  day        TEXT NOT NULL,
+  created_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  token      TEXT PRIMARY KEY,
+  created_at INTEGER NOT NULL DEFAULT 0
+);
+
+-- uploaded profile images / banners, chunked to stay under D1 row limits
+CREATE TABLE IF NOT EXISTS media (
+  id         TEXT PRIMARY KEY,
+  username   TEXT NOT NULL,
+  kind       TEXT NOT NULL DEFAULT 'pfp',
+  mime       TEXT NOT NULL DEFAULT 'image/gif',
+  size       INTEGER NOT NULL DEFAULT 0,
+  chunks     INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS media_chunks (
+  media_id TEXT NOT NULL,
+  seq      INTEGER NOT NULL,
+  data     TEXT NOT NULL,
+  PRIMARY KEY (media_id, seq)
+);

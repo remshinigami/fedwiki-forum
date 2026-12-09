@@ -1,9 +1,12 @@
 name = "fedwiki-forum"
-main = "functions/index.js"
 compatibility_date = "2026-01-01"
 compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = "static"
 
 [[d1_databases]]
-  # The name of the D1 database to bind to this Worker
   binding = "DB"
-  # The database will be created on first deployment if it doesn't exist
+  database_name = "fedwiki-forum-db"
+  database_id = "dc0ba5b0-2297-4973-ad90-ffa69a9c49d9"
+
+[pages]
+  project_name = "fedwiki-forum"

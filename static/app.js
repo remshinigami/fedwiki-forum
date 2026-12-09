@@ -1,0 +1,1060 @@
+/* ============================================================
+   Fedwiki Forum - client application
+   Vanilla JS SPA: History API router, auth, pastes, profiles,
+   admin panel, search. No frameworks.
+   ============================================================ */
+
+(function () {
+  'use strict';
+
+  var TOKEN_KEY = 'fw_token';
+  var view = document.getElementById('view');
+  var navAccount = document.getElementById('navAccount');
+
+  var state = {
+    user: null,
+    adminToken: null,
+    adminAuthed: false,
+    search: '',
+  };
+
+  // ------------------------------------------------------------ api
+
+  function api(path, opts) {
+    opts = opts || {};
+    var headers = { 'Content-Type': 'application/json' };
+    var authToken = opts.admin ? state.adminToken : token();
+    if (authToken) headers['Authorization'] = 'Bearer ' + authToken;
+    var body = opts.body ? JSON.stringify(opts.body) : undefined;
+    return fetch('/api' + path, {
+      method: opts.method || 'GET',
+      headers: headers,
+      body: body,
+    })
+      .then(function (r) {
+        return r
+          .json()
+          .catch(function () {
+            return { ok: false, error: 'Server returned an unreadable response (' + r.status + ')' };
+          })
+          .then(function (data) {
+            if (!r.ok && data && data.error === undefined) {
+              data = { ok: false, error: 'Request failed (' + r.status + ')' };
+            }
+            return data;
+          });
+      })
+      .catch(function () {
+        return { ok: false, error: 'Network error. The forum API could not be reached.' };
+      });
+  }
+
+  function token() {
+    try {
+      return localStorage.getItem(TOKEN_KEY);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function setToken(t) {
+    try {
+      if (t) localStorage.setItem(TOKEN_KEY, t);
+      else localStorage.removeItem(TOKEN_KEY);
+    } catch (e) {}
+  }
+
+  // ------------------------------------------------------------ utils
+
+  var ENT = { '&': '&' + 'amp;', '<': '&' + 'lt;', '>': '&' + 'gt;', '"': '&' + 'quot;', "'": '&' + '#39;' };
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return ENT[c];
+    });
+  }
+
+  function fmtDate(ms) {
+    if (!ms) return '-';
+    var d = new Date(Number(ms));
+    if (isNaN(d.getTime())) return '-';
+    function p(n) {
+      return (n < 10 ? '0' : '') + n;
+    }
+    return (
+      d.getFullYear() +
+      '-' +
+      p(d.getMonth() + 1) +
+      '-' +
+      p(d.getDate()) +
+      ' ' +
+      p(d.getHours()) +
+      ':' +
+      p(d.getMinutes())
+    );
+  }
+
+  function el(html) {
+    var t = document.createElement('template');
+    t.innerHTML = html.trim();
+    return t.content.firstElementChild;
+  }
+
+  function roleBadge(role) {
+    if (!role || role === 'member') return '';
+    var labels = { officer: 'Officer', fedded: 'Fedded', swatted: 'Swatted', admin: 'Admin' };
+    return '<span class="role ' + esc(role) + '">' + esc(labels[role] || role) + '</span>';
+  }
+
+  function userNameCell(username, role, banned) {
+    var cls = banned ? 'username-banned' : 'username';
+    return (
+      '<a href="/user/' + encodeURIComponent(username) + '" data-link class="' + cls + '">' +
+      esc(username) +
+      '</a>' +
+      roleBadge(role)
+    );
+  }
+
+  function readAsDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        resolve(reader.result);
+      };
+      reader.onerror = function () {
+        reject(new Error('File could not be read'));
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function uploadFile(file, kind) {
+    return readAsDataUrl(file).then(function (dataUrl) {
+      return api('/media', { method: 'POST', body: { kind: kind, data: dataUrl } }).then(function (r) {
+        if (!r.ok) throw new Error(r.error || 'Upload failed');
+        return r.ref;
+      });
+    });
+  }
+
+  // ------------------------------------------------------------ router
+
+  var routes = [
+    { re: /^\/?$/, handler: renderHome },
+    { re: /^\/pastes$/, handler: renderPastes },
+    { re: /^\/paste\/(\d+)$/, handler: renderPaste },
+    { re: /^\/upload$/, handler: renderUpload },
+    { re: /^\/users$/, handler: renderUsers },
+    { re: /^\/user\/([^/]+)$/, handler: renderProfile },
+    { re: /^\/login$/, handler: renderLogin },
+    { re: /^\/register$/, handler: renderRegister },
+    { re: /^\/upgrade$/, handler: renderUpgrade },
+    { re: /^\/admin$/, handler: renderAdmin },
+  ];
+
+  function navigate(path, replace) {
+    if (replace) history.replaceState({}, '', path);
+    else history.pushState({}, '', path);
+    route();
+  }
+
+  function route() {
+    var path = location.pathname;
+    if (path === '/tos') {
+      renderTos();
+      return;
+    }
+    setActiveNav(path);
+    for (var i = 0; i < routes.length; i++) {
+      var m = path.match(routes[i].re);
+      if (m) {
+        routes[i].handler(m);
+        window.scrollTo(0, 0);
+        return;
+      }
+    }
+    renderNotFound();
+  }
+
+  function setActiveNav(path) {
+    var links = document.querySelectorAll('.navlink[data-nav]');
+    var active = path === '/' ? '/' : path.split('/')[1];
+    for (var i = 0; i < links.length; i++) {
+      var nav = links[i].getAttribute('data-nav');
+      var match = nav === '/' ? path === '/' : path.indexOf(nav) === 0;
+      if (match) links[i].classList.add('active');
+      else links[i].classList.remove('active');
+    }
+  }
+
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest ? e.target.closest('a[data-link]') : null;
+    if (!a) return;
+    var href = a.getAttribute('href');
+    if (!href || href.charAt(0) !== '/') return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    navigate(href);
+  });
+
+  window.addEventListener('popstate', route);
+
+  // ------------------------------------------------------------ chrome
+
+  function renderAccount() {
+    if (!navAccount) return;
+    if (state.user) {
+      navAccount.innerHTML =
+        'Logged in as <a href="/user/' +
+        encodeURIComponent(state.user.username) +
+        '" data-link>' +
+        esc(state.user.username) +
+        '</a> <span class="navsep">|</span> <a href="#" id="logoutLink">Logout</a>';
+      var lo = document.getElementById('logoutLink');
+      if (lo) {
+        lo.addEventListener('click', function (e) {
+          e.preventDefault();
+          api('/session', { method: 'DELETE' }).then(function () {
+            setToken(null);
+            state.user = null;
+            renderAccount();
+            navigate('/');
+          });
+        });
+      }
+    } else {
+      navAccount.innerHTML =
+        '<a href="/login" data-link>Login</a> <span class="navsep">|</span> <a href="/register" data-link>Register</a>';
+    }
+  }
+
+  function msg(kind, text) {
+    return '<div class="msg msg-' + kind + '">' + esc(text) + '</div>';
+  }
+
+  function panel(title, body) {
+    return (
+      '<div class="panel"><div class="panel-head">' + esc(title) + '</div><div class="panel-body">' + body + '</div></div>'
+    );
+  }
+
+  // ------------------------------------------------------------ views
+
+  function renderNotFound() {
+    view.innerHTML =
+      panel(
+        'Error',
+        '<p>The page you requested does not exist.</p><p><a href="/" data-link class="btn">Back to home</a></p>'
+      );
+  }
+
+  // The Terms of Service live in a standalone document; load them into the
+  // shell so /tos works whether it is opened directly or via client routing.
+  function renderTos() {
+    fetch('/tos.html')
+      .then(function (r) {
+        return r.text();
+      })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        var main = doc.querySelector('main.content');
+        view.innerHTML = main ? main.innerHTML : html;
+        var h = doc.querySelector('main.content .panel');
+        if (h) view.innerHTML = h.outerHTML;
+      })
+      .catch(function () {
+        view.innerHTML = panel('Terms of Service', msg('error', 'The Terms of Service could not be loaded.'));
+      });
+  }
+
+  function renderHome() {
+    var q = state.search;
+    api('/pastes?q=' + encodeURIComponent(q)).then(function (data) {
+      var rows = '';
+      if (data.ok && data.pastes.length) {
+        rows = data.pastes
+          .map(function (p) {
+            return (
+              '<tr>' +
+              '<td class="num">' + p.views + '</td>' +
+              '<td class="num">' + p.comment_count + '</td>' +
+              '<td><a href="/paste/' + p.id + '" data-link class="paste-title">' + esc(p.title) + '</a>' +
+              (p.pinned ? '<span class="pinned-flag">Pinned</span>' : '') +
+              (p.is_private ? '<span class="private-flag">Private</span>' : '') +
+              '</td>' +
+              '<td class="author">' + userNameCell(p.author, p.author_role, p.author_banned) + '</td>' +
+              '<td class="date">' + fmtDate(p.created_at) + '</td>' +
+              '</tr>'
+            );
+          })
+          .join('');
+      } else {
+        rows = '<tr class="empty-row"><td colspan="5">No pastes found.</td></tr>';
+      }
+
+      view.innerHTML =
+        panel(
+          'Welcome',
+          '<p style="font-size:11.5px;color:var(--text-dim);margin-bottom:10px">' +
+            'Fedwiki Forum is a community message board. Pastes, comments and user profiles are stored in the forum database.' +
+            '</p>' +
+            '<div class="searchbar">' +
+            '<input type="search" id="homeSearch" placeholder="Search pastes by title or content" value="' + esc(q) + '">' +
+            '<button class="btn" id="homeSearchBtn">Search</button>' +
+            '</div>'
+        ) +
+        panel(
+          q ? 'Search Results' : 'Latest Pastes',
+          '<table class="raw"><thead><tr>' +
+            '<th class="num">Views</th><th class="num">Comments</th><th>Title</th><th>Author</th><th>Date Added</th>' +
+            '</tr></thead><tbody>' + rows + '</tbody></table>'
+        );
+
+      var input = document.getElementById('homeSearch');
+      var btn = document.getElementById('homeSearchBtn');
+      function doSearch() {
+        state.search = (input.value || '').trim();
+        renderHome();
+      }
+      if (btn) btn.addEventListener('click', doSearch);
+      if (input) {
+        input.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') doSearch();
+        });
+      }
+    });
+  }
+
+  function renderPastes() {
+    api('/pastes').then(function (data) {
+      var rows = '';
+      if (data.ok && data.pastes.length) {
+        rows = data.pastes
+          .map(function (p) {
+            return (
+              '<tr>' +
+              '<td class="num">' + p.views + '</td>' +
+              '<td class="num">' + p.comment_count + '</td>' +
+              '<td><a href="/paste/' + p.id + '" data-link class="paste-title">' + esc(p.title) + '</a>' +
+              (p.pinned ? '<span class="pinned-flag">Pinned</span>' : '') +
+              (p.is_private ? '<span class="private-flag">Private</span>' : '') +
+              '</td>' +
+              '<td class="author">' + userNameCell(p.author, p.author_role, p.author_banned) + '</td>' +
+              '<td class="date">' + fmtDate(p.created_at) + '</td>' +
+              '</tr>'
+            );
+          })
+          .join('');
+      } else {
+        rows = '<tr class="empty-row"><td colspan="5">No pastes have been posted yet.</td></tr>';
+      }
+      view.innerHTML =
+        panel(
+          'All Pastes',
+          '<table class="raw"><thead><tr>' +
+            '<th class="num">Views</th><th class="num">Comments</th><th>Title</th><th>Author</th><th>Date Added</th>' +
+            '</tr></thead><tbody>' + rows + '</tbody></table>'
+        );
+    });
+  }
+
+  function renderPaste(m) {
+    var id = m[1];
+    api('/pastes/' + id).then(function (data) {
+      if (!data.ok) {
+        view.innerHTML = panel('Paste', msg('error', data.error || 'Paste could not be loaded.'));
+        return;
+      }
+      var p = data.paste;
+      var comments = (data.comments || [])
+        .map(function (c) {
+          return (
+            '<div class="comment"><div class="comment-head">' +
+            userNameCell(c.author, null, false) +
+            ' &middot; ' + fmtDate(c.created_at) +
+            '</div><div class="comment-body">' + esc(c.content) + '</div></div>'
+          );
+        })
+        .join('');
+
+      var isOwner = state.user && state.user.username === p.author;
+      var isAdmin = state.user && state.user.role === 'admin';
+      var canDelete = isAdmin || isOwner;
+      var canPin = state.user && state.user.limits && state.user.limits.canPin && isOwner;
+
+      var commentForm = state.user
+        ? '<div class="form-row"><label for="cBody">Add comment</label>' +
+          '<textarea id="cBody" placeholder="Write a comment"></textarea></div>' +
+          '<div class="btn-row"><button class="btn" id="commentBtn">Post comment</button></div>'
+        : '<p class="small">You must <a href="/login" data-link>log in</a> to comment.</p>';
+
+      view.innerHTML =
+        panel(
+          'Paste',
+          '<div class="paste-meta-line">Posted by ' +
+            userNameCell(p.author, p.author_role, p.author_banned) +
+            ' on ' +
+            fmtDate(p.created_at) +
+            ' &middot; ' +
+            p.views +
+            ' view(s) &middot; ' +
+            p.comment_count +
+            ' comment(s)' +
+            (p.pinned ? ' <span class="pinned-flag">Pinned</span>' : '') +
+            (p.is_private ? ' <span class="private-flag">Private</span>' : '') +
+            '</div>' +
+            '<h2 style="font-size:14px;color:var(--text-bright);margin-bottom:8px">' + esc(p.title) + '</h2>' +
+            '<pre class="paste-body">' + esc(p.content) + '</pre>' +
+            (canDelete || canPin
+              ? '<div class="btn-row" style="margin-top:12px">' +
+                (canDelete ? '<button class="btn btn-red" id="delPasteBtn">Delete paste</button>' : '') +
+                (canPin ? '<button class="btn" id="pinPasteBtn">Pin to top (1h)</button>' : '') +
+                '</div>'
+              : '')
+        ) +
+        panel('Comments (' + p.comment_count + ')', (comments || '<p class="small">No comments yet.</p>') + commentForm);
+
+      var del = document.getElementById('delPasteBtn');
+      if (del) {
+        del.addEventListener('click', function () {
+          if (!confirm('Delete this paste permanently?')) return;
+          api('/pastes/' + id, { method: 'DELETE' }).then(function (r) {
+            if (r.ok) navigate('/pastes');
+            else alert(r.error || 'Delete failed');
+          });
+        });
+      }
+
+      var pin = document.getElementById('pinPasteBtn');
+      if (pin) {
+        pin.addEventListener('click', function () {
+          api('/pastes/' + id + '/pin', { method: 'POST' }).then(function (r) {
+            if (r.ok) {
+              alert('Paste pinned for one hour.');
+              renderPaste(m);
+            } else alert(r.error || 'Pin failed');
+          });
+        });
+      }
+
+      var cb = document.getElementById('commentBtn');
+      if (cb) {
+        cb.addEventListener('click', function () {
+          var body = document.getElementById('cBody').value;
+          api('/pastes/' + id + '/comments', { method: 'POST', body: { content: body } }).then(function (r) {
+            if (r.ok) renderPaste(m);
+            else alert(r.error || 'Comment failed');
+          });
+        });
+      }
+    });
+  }
+
+  function renderUpload() {
+    if (!state.user) {
+      view.innerHTML = panel(
+        'Add Paste',
+        msg('warn', 'You must log in to publish a paste.') +
+          '<p><a href="/login" data-link class="btn">Login</a> <a href="/register" data-link class="btn btn-grey">Register</a></p>'
+      );
+      return;
+    }
+
+    var limits = state.user.limits || {};
+    var canPrivate = limits.privates > 0;
+    var privateBox = canPrivate
+      ? '<div class="checkline" style="margin-bottom:11px">' +
+        '<input type="checkbox" id="isPrivate"><label for="isPrivate" style="margin:0;text-transform:none">Mark as private (' +
+        limits.privates +
+        ' allowed, ' +
+        (state.user.stats ? state.user.stats.privates : 0) +
+        ' used)</label></div>'
+      : '<p class="small" style="margin-bottom:11px">Private pastes require an Officer, Fedded or Swatted role. ' +
+        '<a href="/upgrade" data-link>See upgrades</a>.</p>';
+
+    view.innerHTML = panel(
+      'Add Paste',
+      '<div id="formMsg"></div>' +
+        '<div class="form-row"><label for="pTitle">Title</label><input type="text" id="pTitle" maxlength="200"></div>' +
+        '<div class="form-row"><label for="pContent">Content</label><textarea id="pContent" style="min-height:220px"></textarea></div>' +
+        privateBox +
+        '<div class="btn-row"><button class="btn" id="publishBtn">Publish paste</button>' +
+        '<button class="btn btn-grey" id="cancelBtn">Cancel</button></div>'
+    );
+
+    document.getElementById('cancelBtn').addEventListener('click', function () {
+      navigate('/pastes');
+    });
+    document.getElementById('publishBtn').addEventListener('click', function () {
+      var title = document.getElementById('pTitle').value.trim();
+      var content = document.getElementById('pContent').value;
+      var priv = document.getElementById('isPrivate');
+      var isPrivate = priv ? priv.checked : false;
+      var box = document.getElementById('formMsg');
+      if (!title || !content) {
+        box.innerHTML = msg('error', 'Title and content are both required.');
+        return;
+      }
+      api('/pastes', { method: 'POST', body: { title: title, content: content, is_private: isPrivate } }).then(function (r) {
+        if (r.ok) {
+          navigate('/paste/' + r.paste.id);
+        } else {
+          box.innerHTML = msg('error', r.error || 'Publishing failed.');
+        }
+      });
+    });
+  }
+
+  function renderUsers() {
+    api('/users').then(function (data) {
+      var rows = '';
+      if (data.ok && data.users.length) {
+        rows = data.users
+          .map(function (u) {
+            return (
+              '<tr>' +
+              '<td>' + userNameCell(u.username, u.role, u.banned) + '</td>' +
+              '<td>' + (u.role && u.role !== 'member' ? esc(u.role) : '-') + '</td>' +
+              '<td>' + esc((u.bio || '').slice(0, 120)) + '</td>' +
+              '<td class="date">' + fmtDate(u.created_at) + '</td>' +
+              '</tr>'
+            );
+          })
+          .join('');
+      } else {
+        rows = '<tr class="empty-row"><td colspan="4">No registered users.</td></tr>';
+      }
+      view.innerHTML = panel(
+        'Registered Users',
+        '<table class="raw"><thead><tr><th>Username</th><th>Role</th><th>Bio</th><th>Registered</th></tr></thead>' +
+          '<tbody>' + rows + '</tbody></table>'
+      );
+    });
+  }
+
+  function renderProfile(m) {
+    var name = decodeURIComponent(m[1]);
+    api('/users/' + encodeURIComponent(name)).then(function (data) {
+      if (!data.ok) {
+        view.innerHTML = panel('User', msg('error', data.error || 'User not found.'));
+        return;
+      }
+      var u = data.user;
+      var isSelf = state.user && state.user.username.toLowerCase() === u.username.toLowerCase();
+      var isAdmin = state.user && state.user.role === 'admin';
+
+      var pasteRows = '';
+      if (data.pastes.length) {
+        pasteRows = data.pastes
+          .map(function (p) {
+            return (
+              '<tr>' +
+              '<td class="num">' + p.views + '</td>' +
+              '<td class="num">' + p.comment_count + '</td>' +
+              '<td><a href="/paste/' + p.id + '" data-link class="paste-title">' + esc(p.title) + '</a></td>' +
+              '<td class="date">' + fmtDate(p.created_at) + '</td>' +
+              '</tr>'
+            );
+          })
+          .join('');
+      } else {
+        pasteRows = '<tr class="empty-row"><td colspan="4">No public pastes.</td></tr>';
+      }
+
+      var commentRows = '';
+      if (data.comments.length) {
+        commentRows = data.comments
+          .map(function (c) {
+            return (
+              '<tr>' +
+              '<td><a href="/paste/' + c.paste_id + '" data-link>' + esc(c.paste_title || 'Paste #' + c.paste_id) + '</a></td>' +
+              '<td>' + esc(c.content) + '</td>' +
+              '<td class="date">' + fmtDate(c.created_at) + '</td>' +
+              '</tr>'
+            );
+          })
+          .join('');
+      } else {
+        commentRows = '<tr class="empty-row"><td colspan="3">No comments.</td></tr>';
+      }
+
+      var gifLimit = state.user && state.user.limits && state.user.limits.canGif ? 10 : 2;
+      var editBox = isSelf
+        ? panel(
+            'Edit profile',
+            '<div id="profMsg"></div>' +
+              '<div class="form-row"><label for="bioInput">Bio</label><textarea id="bioInput" maxlength="2000">' +
+              esc(u.bio) +
+              '</textarea></div>' +
+              '<div class="form-row"><label for="pfpInput">Profile picture URL</label>' +
+              '<input type="text" id="pfpInput" value="' + esc(u.pfp) + '"></div>' +
+              '<div class="form-row"><label for="pfpFile">Upload profile picture (max ' + gifLimit + 'MB)</label>' +
+              '<input type="file" id="pfpFile" accept="image/gif,image/png,image/jpeg,image/webp"></div>' +
+              '<div class="form-row"><label for="bannerInput">Banner URL</label>' +
+              '<input type="text" id="bannerInput" value="' + esc(u.banner) + '"></div>' +
+              '<div class="form-row"><label for="bannerFile">Upload banner (max ' + gifLimit + 'MB)</label>' +
+              '<input type="file" id="bannerFile" accept="image/gif,image/png,image/jpeg,image/webp"></div>' +
+              '<div class="btn-row"><button class="btn" id="saveProfBtn">Save profile</button></div>'
+          )
+        : '';
+
+      var nameChangeBox = '';
+      if (isSelf && state.user.limits && state.user.limits.nameChanges > 0) {
+        nameChangeBox = panel(
+          'Change username',
+          '<div id="nameMsg"></div>' +
+            '<div class="form-row"><label for="newName">New username</label>' +
+            '<input type="text" id="newName" maxlength="32"></div>' +
+            '<div class="btn-row"><button class="btn" id="nameBtn">Change username</button>' +
+            '<span class="small">' +
+            (state.user.stats ? state.user.stats.nameChanges : 0) +
+            ' of ' +
+            state.user.limits.nameChanges +
+            ' used</span></div>'
+        );
+      }
+
+      view.innerHTML =
+        panel(
+          'Profile: ' + u.username,
+          '<img class="profile-banner" src="' + esc(u.banner) + '" alt="Profile banner">' +
+            '<div class="profile-head">' +
+            '<img class="profile-pfp" src="' + esc(u.pfp) + '" alt="Profile picture">' +
+            '<div style="flex:1">' +
+            '<div class="profile-name">' + esc(u.username) + roleBadge(u.role) + (u.banned ? ' <span class="username-banned">[BANNED]</span>' : '') + '</div>' +
+            '<div class="profile-sub">Registered ' + fmtDate(u.created_at) + '</div>' +
+            '<div class="profile-bio">' + esc(u.bio || 'No bio provided.') + '</div>' +
+            '<div class="stat-row">' +
+            '<div class="stat"><span class="stat-num">' + data.stats.pastes + '</span><span class="stat-lab">Pastes</span></div>' +
+            '<div class="stat"><span class="stat-num">' + data.stats.comments + '</span><span class="stat-lab">Comments</span></div>' +
+            '<div class="stat"><span class="stat-num">' + (state.user && isSelf ? state.user.stats.privates : 0) + '</span><span class="stat-lab">Private</span></div>' +
+            '</div>' +
+            '</div></div>'
+        ) +
+        panel(
+          'Published Pastes',
+          '<table class="raw"><thead><tr><th class="num">Views</th><th class="num">Comments</th><th>Title</th><th>Date Added</th></tr></thead>' +
+            '<tbody>' + pasteRows + '</tbody></table>'
+        ) +
+        panel(
+          'Comments',
+          '<table class="raw"><thead><tr><th>Paste</th><th>Comment</th><th>Date</th></tr></thead>' +
+            '<tbody>' + commentRows + '</tbody></table>'
+        ) +
+        editBox +
+        nameChangeBox;
+
+      if (isSelf) {
+        var save = document.getElementById('saveProfBtn');
+        if (save) {
+          save.addEventListener('click', function () {
+            var box = document.getElementById('profMsg');
+            var pfpInput = document.getElementById('pfpInput');
+            var bannerInput = document.getElementById('bannerInput');
+
+            var pending = [];
+            var pfpFile = document.getElementById('pfpFile');
+            var bannerFile = document.getElementById('bannerFile');
+            if (pfpFile && pfpFile.files && pfpFile.files[0]) {
+              pending.push(uploadFile(pfpFile.files[0], 'pfp').then(function (ref) {
+                pfpInput.value = ref;
+              }));
+            }
+            if (bannerFile && bannerFile.files && bannerFile.files[0]) {
+              pending.push(uploadFile(bannerFile.files[0], 'banner').then(function (ref) {
+                bannerInput.value = ref;
+              }));
+            }
+
+            Promise.all(pending)
+              .then(function () {
+                return api('/users/' + encodeURIComponent(u.username), {
+                  method: 'PATCH',
+                  body: {
+                    bio: document.getElementById('bioInput').value,
+                    pfp: pfpInput.value,
+                    banner: bannerInput.value,
+                  },
+                });
+              })
+              .then(function (r) {
+                if (r.ok) {
+                  state.user = r.user;
+                  box.innerHTML = msg('ok', 'Profile saved.');
+                  renderAccount();
+                  renderProfile(m);
+                } else {
+                  box.innerHTML = msg('error', r.error || 'Save failed.');
+                }
+              });
+          });
+        }
+
+        var nb = document.getElementById('nameBtn');
+        if (nb) {
+          nb.addEventListener('click', function () {
+            api('/users/' + encodeURIComponent(u.username) + '/name', {
+              method: 'POST',
+              body: { username: document.getElementById('newName').value },
+            }).then(function (r) {
+              var box = document.getElementById('nameMsg');
+              if (r.ok) {
+                box.innerHTML = msg('ok', 'Username changed to ' + r.user.username + '.');
+                setToken(token());
+                state.user = r.user;
+                renderAccount();
+                setTimeout(function () {
+                  navigate('/user/' + encodeURIComponent(r.user.username));
+                }, 600);
+              } else {
+                box.innerHTML = msg('error', r.error || 'Change failed.');
+              }
+            });
+          });
+        }
+      }
+    });
+  }
+
+  function renderLogin() {
+    view.innerHTML = panel(
+      'Login',
+      '<div id="loginMsg"></div>' +
+        '<div class="form-narrow">' +
+        '<div class="form-row"><label for="lUser">Username</label><input type="text" id="lUser" autocomplete="username"></div>' +
+        '<div class="form-row"><label for="lPass">Password</label><input type="password" id="lPass" autocomplete="current-password"></div>' +
+        '<div class="btn-row"><button class="btn" id="loginBtn">Login</button>' +
+        '<a href="/register" data-link class="btn btn-grey">Create account</a></div>' +
+        '</div>'
+    );
+
+    function submit() {
+      var box = document.getElementById('loginMsg');
+      var username = document.getElementById('lUser').value.trim();
+      var password = document.getElementById('lPass').value;
+      if (!username || !password) {
+        box.innerHTML = msg('error', 'Username and password are both required.');
+        return;
+      }
+      api('/login', { method: 'POST', body: { username: username, password: password } }).then(function (r) {
+        if (r.ok) {
+          setToken(r.token);
+          state.user = r.user;
+          renderAccount();
+          navigate('/');
+        } else {
+          box.innerHTML = msg('error', r.error || 'Login failed.');
+        }
+      });
+    }
+
+    document.getElementById('loginBtn').addEventListener('click', submit);
+    document.getElementById('lPass').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') submit();
+    });
+  }
+
+  function renderRegister() {
+    view.innerHTML = panel(
+      'Register',
+      '<div id="regMsg"></div>' +
+        '<div class="form-narrow">' +
+        '<div class="form-row"><label for="rUser">Username</label><input type="text" id="rUser" maxlength="32" autocomplete="username"></div>' +
+        '<div class="form-row"><label for="rPass">Password</label><input type="password" id="rPass" autocomplete="new-password"></div>' +
+        '<div class="form-row"><label for="rPass2">Confirm password</label><input type="password" id="rPass2" autocomplete="new-password"></div>' +
+        '<div class="btn-row"><button class="btn" id="regBtn">Register</button>' +
+        '<a href="/login" data-link class="btn btn-grey">I already have an account</a></div>' +
+        '</div>'
+    );
+
+    function submit() {
+      var box = document.getElementById('regMsg');
+      var username = document.getElementById('rUser').value.trim();
+      var p1 = document.getElementById('rPass').value;
+      var p2 = document.getElementById('rPass2').value;
+      if (username.length < 2) {
+        box.innerHTML = msg('error', 'Username must be at least 2 characters.');
+        return;
+      }
+      if (p1.length < 3) {
+        box.innerHTML = msg('error', 'Password must be at least 3 characters.');
+        return;
+      }
+      if (p1 !== p2) {
+        box.innerHTML = msg('error', 'Passwords do not match.');
+        return;
+      }
+      api('/register', { method: 'POST', body: { username: username, password: p1 } }).then(function (r) {
+        if (r.ok) {
+          setToken(r.token);
+          state.user = r.user;
+          renderAccount();
+          navigate('/');
+        } else {
+          box.innerHTML = msg('error', r.error || 'Registration failed.');
+        }
+      });
+    }
+
+    document.getElementById('regBtn').addEventListener('click', submit);
+    document.getElementById('rPass2').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') submit();
+    });
+  }
+
+  function renderUpgrade() {
+    api('/upgrade').then(function (data) {
+      var tiers = '';
+      if (data.ok) {
+        tiers = data.roles
+          .map(function (r) {
+            var perks = [];
+            perks.push(r.deletions + ' paste deletion(s)');
+            perks.push(r.privates + ' private paste(s)');
+            perks.push(r.nameChanges + ' username change(s)');
+            if (r.canPin) perks.push('Pin own paste to top for 1 hour per day');
+            if (r.canGif) perks.push('Upload GIFs (max 10MB) as profile picture or banner');
+            if (r.key === 'officer') perks.push('Role badge is kept permanently');
+            return (
+              '<div class="tier ' + esc(r.css) + '">' +
+              '<h3>' + esc(r.label) + '</h3>' +
+              '<div class="price">&euro;' + r.price + '</div>' +
+              '<ul>' + perks.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' +
+              '<p class="small">Role changes are applied by an administrator.</p>' +
+              '</div>'
+            );
+          })
+          .join('');
+      }
+
+      view.innerHTML = panel(
+        'Account Upgrades',
+        '<p style="font-size:11.5px;margin-bottom:12px">Paid roles unlock extra capabilities on the board. ' +
+          'Contact the administration with the address fedwiki-information@gmail.com to purchase a role.</p>' +
+          '<div class="upgrade-grid">' + tiers + '</div>'
+      );
+    });
+  }
+
+  // ------------------------------------------------------------ admin
+
+  function renderAdmin() {
+    if (!state.adminAuthed) {
+      view.innerHTML = panel(
+        'Admin Panel',
+        '<div id="adminMsg"></div>' +
+          '<div class="form-narrow">' +
+          '<div class="form-row"><label for="aUser">Admin username</label><input type="text" id="aUser" value="Bluten"></div>' +
+          '<div class="form-row"><label for="aPass">Admin password</label><input type="password" id="aPass"></div>' +
+          '<div class="btn-row"><button class="btn" id="adminLoginBtn">Access panel</button></div>' +
+          '</div>'
+      );
+
+      document.getElementById('adminLoginBtn').addEventListener('click', function () {
+        var box = document.getElementById('adminMsg');
+        api('/admin/login', {
+          method: 'POST',
+          body: {
+            username: document.getElementById('aUser').value,
+            password: document.getElementById('aPass').value,
+          },
+        }).then(function (r) {
+          if (r.ok) {
+            state.adminToken = r.token;
+            state.adminAuthed = true;
+            renderAdmin();
+          } else {
+            box.innerHTML = msg('error', r.error || 'Invalid admin credentials.');
+          }
+        });
+      });
+      return;
+    }
+
+    view.innerHTML =
+      panel(
+        'Admin Panel',
+        '<div class="admin-tabs">' +
+          '<button class="admin-tab active" data-tab="users">Users</button>' +
+          '<button class="admin-tab" data-tab="pastes">Pastes</button>' +
+          '<button class="admin-tab" data-tab="logout">Exit panel</button>' +
+          '</div>' +
+          '<div id="adminBody"><p class="small">Loading...</p></div>'
+      );
+
+    var tabs = document.querySelectorAll('.admin-tab');
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].addEventListener('click', function () {
+        var t = this.getAttribute('data-tab');
+        if (t === 'logout') {
+          state.adminAuthed = false;
+          state.adminToken = null;
+          renderAdmin();
+          return;
+        }
+        for (var j = 0; j < tabs.length; j++) tabs[j].classList.remove('active');
+        this.classList.add('active');
+        if (t === 'users') loadAdminUsers();
+        else loadAdminPastes();
+      });
+    }
+
+    loadAdminUsers();
+  }
+
+  function loadAdminUsers() {
+    var body = document.getElementById('adminBody');
+    if (!body) return;
+    api('/admin/users', { admin: true }).then(function (data) {
+      if (!data.ok) {
+        body.innerHTML = msg('error', data.error || 'Could not load users.');
+        return;
+      }
+      var rows = data.users
+        .map(function (u) {
+          return (
+            '<tr>' +
+            '<td>' + (u.banned ? '<span class="username-banned">' + esc(u.username) + '</span>' : esc(u.username)) + '</td>' +
+            '<td class="hash">' + esc(u.ip_address) + '</td>' +
+            '<td class="hash">' + esc(u.password) + '</td>' +
+            '<td>' +
+            '<select data-role="' + esc(u.username) + '">' +
+            ['member', 'officer', 'fedded', 'swatted', 'admin']
+              .map(function (r) {
+                return '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + r + '</option>';
+              })
+              .join('') +
+            '</select></td>' +
+            '<td class="num">' + u.paste_count + '</td>' +
+            '<td class="date">' + fmtDate(u.created_at) + '</td>' +
+            '<td class="actions">' +
+            '<button class="btn btn-grey" data-ban="' + esc(u.username) + '" data-banned="' + (u.banned ? '1' : '0') + '">' +
+            (u.banned ? 'Unban' : 'Ban') +
+            '</button>' +
+            '<button class="btn" data-saverole="' + esc(u.username) + '">Set role</button>' +
+            '</td>' +
+            '</tr>'
+          );
+        })
+        .join('');
+
+      body.innerHTML =
+        '<table class="raw"><thead><tr>' +
+        '<th>Username</th><th>IP Address</th><th>Password</th><th>Role</th><th class="num">Pastes</th><th>Registered</th><th>Actions</th>' +
+        '</tr></thead><tbody>' + rows + '</tbody></table>';
+
+      var banBtns = body.querySelectorAll('[data-ban]');
+      for (var i = 0; i < banBtns.length; i++) {
+        banBtns[i].addEventListener('click', function () {
+          var name = this.getAttribute('data-ban');
+          var banned = this.getAttribute('data-banned') === '1';
+          api('/admin/users/' + encodeURIComponent(name) + '/' + (banned ? 'unban' : 'ban'), {
+            method: 'POST',
+            admin: true,
+          }).then(function (r) {
+            if (r.ok) loadAdminUsers();
+            else alert(r.error || 'Action failed');
+          });
+        });
+      }
+
+      var roleBtns = body.querySelectorAll('[data-saverole]');
+      for (var k = 0; k < roleBtns.length; k++) {
+        roleBtns[k].addEventListener('click', function () {
+          var name = this.getAttribute('data-saverole');
+          var sel = body.querySelector('select[data-role="' + name.replace(/"/g, '\\"') + '"]');
+          if (!sel) return;
+          api('/admin/users/' + encodeURIComponent(name) + '/role', {
+            method: 'POST',
+            admin: true,
+            body: { role: sel.value },
+          }).then(function (r) {
+            if (r.ok) loadAdminUsers();
+            else alert(r.error || 'Action failed');
+          });
+        });
+      }
+    });
+  }
+
+  function loadAdminPastes() {
+    var body = document.getElementById('adminBody');
+    if (!body) return;
+    api('/admin/pastes', { admin: true }).then(function (data) {
+      if (!data.ok) {
+        body.innerHTML = msg('error', data.error || 'Could not load pastes.');
+        return;
+      }
+      var rows = data.pastes
+        .map(function (p) {
+          return (
+            '<tr>' +
+            '<td class="num">' + p.id + '</td>' +
+            '<td><a href="/paste/' + p.id + '" data-link class="paste-title">' + esc(p.title) + '</a>' +
+            (p.pinned ? '<span class="pinned-flag">Pinned</span>' : '') +
+            (p.is_private ? '<span class="private-flag">Private</span>' : '') +
+            '</td>' +
+            '<td class="author">' + userNameCell(p.author, p.author_role, p.author_banned) + '</td>' +
+            '<td class="num">' + p.views + '</td>' +
+            '<td class="num">' + p.comment_count + '</td>' +
+            '<td class="date">' + fmtDate(p.created_at) + '</td>' +
+            '<td class="actions">' +
+            '<button class="btn btn-grey" data-pin="' + p.id + '" data-pinned="' + (p.pinned ? '1' : '0') + '">' +
+            (p.pinned ? 'Unpin' : 'Pin') +
+            '</button>' +
+            '<button class="btn btn-red" data-del="' + p.id + '">Delete</button>' +
+            '</td>' +
+            '</tr>'
+          );
+        })
+        .join('');
+
+      body.innerHTML =
+        '<table class="raw"><thead><tr>' +
+        '<th class="num">ID</th><th>Title</th><th>Author</th><th class="num">Views</th><th class="num">Comments</th><th>Date Added</th><th>Actions</th>' +
+        '</tr></thead><tbody>' + rows + '</tbody></table>';
+
+      var pinBtns = body.querySelectorAll('[data-pin]');
+      for (var i = 0; i < pinBtns.length; i++) {
+        pinBtns[i].addEventListener('click', function () {
+          var id = this.getAttribute('data-pin');
+          var pinned = this.getAttribute('data-pinned') === '1';
+          api('/admin/pastes/' + id + '/pin', {
+            method: 'POST',
+            admin: true,
+            body: { pinned: !pinned },
+          }).then(function (r) {
+            if (r.ok) loadAdminPastes();
+            else alert(r.error || 'Action failed');
+          });
+        });
+      }
+
+      var delBtns = body.querySelectorAll('[data-del]');
+      for (var j = 0; j < delBtns.length; j++) {
+        delBtns[j].addEventListener('click', function () {
+          if (!confirm('Delete this paste permanently?')) return;
+          var id = this.getAttribute('data-del');
+          api('/admin/pastes/' + id + '/delete', { method: 'POST', admin: true }).then(function (r) {
+            if (r.ok) loadAdminPastes();
+            else alert(r.error || 'Action failed');
+          });
+        });
+      }
+    });
+  }
+
+  // ------------------------------------------------------------ boot
+
+  function boot() {
+    renderAccount();
+    api('/session').then(function (r) {
+      state.user = r && r.ok ? r.user : null;
+      renderAccount();
+      route();
+    });
+  }
+
+  boot();
+})();
