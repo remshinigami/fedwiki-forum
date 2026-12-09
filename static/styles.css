@@ -140,8 +140,8 @@ a:active  { color: var(--link-hover); }
 }
 
 .navsep   { color: #6f8ba6; font-size: 11px; padding: 0 4px; }
-.navaccount { font-size: 11px; color: #cfe0f2; padding: 0 4px; }
-.navaccount a { color: #cfe0f2; font-weight: bold; }
+.navaccount { font-size: 11px; color: #cfe0f2; padding: 0 4px; white-space: normal; word-break: break-word; }
+.navaccount a { color: #cfe0f2; font-weight: bold; display: inline-block; }
 .navaccount a:hover { color: #ffffff; }
 
 /* ---------------- Ad Sidebars ---------------- */
@@ -559,14 +559,6 @@ table.raw td.actions .btn { padding: 3px 8px; font-size: 10px; margin-right: 4px
 .ad-admin-row input[type=text] { width: 100%; }
 .ad-admin-row .ad-preview { max-width: 80px; max-height: 40px; border: 1px solid var(--border); }
 
-@media (max-width: 640px) {
-  .ad-admin-row {
-    grid-template-columns: 1fr;
-  }
-  .logo { max-width: 90%; }
-  .profile-head { flex-direction: column; }
-  table.raw td.date, table.raw td.author { width: auto; }
-}
 
 /* ---------------- Upgrade ---------------- */
 
@@ -609,8 +601,90 @@ table.raw td.actions .btn { padding: 3px 8px; font-size: 10px; margin-right: 4px
   .page { grid-template-columns: 1fr; grid-template-areas: "main" "left" "right"; }
   .ad-sidebar { display: none; } /* Hide ads on mobile */
   .top-inner { gap: 8px; }
-  .top-nav { gap: 4px; }
+  .top-nav { gap: 6px; flex-wrap: wrap; justify-content: center; }
   .logo { max-width: 90%; }
-  .profile-head { flex-direction: column; }
+  .top-logo img { max-height: 100px; max-width: 260px; }
+  .profile-head { flex-direction: column; gap: 10px; padding: 10px; }
   table.raw td.date, table.raw td.author { width: auto; }
+
+  /* Allow wide tables to scroll horizontally instead of busting the screen */
+  .panel-body {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Bigger touch targets */
+  .navlink {
+    padding: 6px 12px;
+    font-size: 11px;
+    min-width: 60px;
+    text-align: center;
+  }
+  .navsep { display: none; }
+
+  .btn {
+    padding: 9px 16px;
+    font-size: 12px;
+    min-width: 75px;
+    text-align: center;
+    touch-action: manipulation;
+  }
+  .btn-row { flex-direction: column; gap: 6px; }
+  .btn-row .btn { width: 100%; min-width: 0; }
+
+  .pagination { gap: 6px; }
+  .pagination a,
+  .pagination span {
+    min-width: 44px;
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+
+  /* Smaller profile media on narrow screens */
+  .profile-banner { height: 80px; }
+  .profile-pfp { width: 70px; height: 70px; }
+
+  /* Stack upgrade tiers on mobile */
+  .upgrade-grid { gap: 8px; }
+  .tier { flex: 1 1 100%; min-width: 260px; }
+
+  /* Admin panel mobile tweaks */
+  .admin-tabs { gap: 6px; flex-wrap: wrap; }
+  .admin-tab {
+    padding: 7px 12px;
+    font-size: 11px;
+    min-width: 70px;
+    text-align: center;
+  }
+  .ad-admin-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    padding: 6px;
+  }
+
+  /* Role badge inside table cells shouldn't get cut off on narrow screens */
+  table.raw td.author {
+    overflow: visible;
+  }
+  .role {
+    white-space: nowrap;
+    max-width: 120px;
+    display: inline-block;
+    vertical-align: middle;
+  }
+
+  /* Prevent iOS from zooming into inputs on focus */
+  input[type=text],
+  input[type=password],
+  input[type=search],
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  /* Remove double-tap delay and tap highlight */
+  a, button, input, select, textarea {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
 }
