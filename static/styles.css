@@ -1,0 +1,377 @@
+/* Retro 2000s Forum Aesthetic - vBulletin/phpBB style */
+:root {
+  --bg-color: #0a0a0a;
+  --bg-secondary: #1a1a1a;
+  --text-color: #e0e0e0;
+  --muted-text: #888888;
+  --border-color: #3a3a3a;
+  --accent-color: #0066ff;
+  --accent-hover: #0099ff;
+  --error-color: #ff4444;
+  --success-color: #44ff44;
+  --warning-color: #ffaa00;
+  --table-row: #1a1a1a;
+  --table-row-alt: #252525;
+  --sidebar-width: 240px;
+}
+
+/* HTML Reset */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: 'Trebuchet MS', 'Lucida Sans Unicode', Arial, sans-serif;
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  line-height: 1.5;
+}
+
+/* Main Container */
+#forum-wrapper {
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+/* Header */
+header {
+  background-color: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+  padding: 20px 25px;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.header-content {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 15px;
+}
+
+.logo {
+  width: 200px;
+  height: auto;
+}
+
+.search-container {
+  flex: 1;
+  max-width: 400px;
+}
+
+.search-box {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 13px;
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  border: 1px solid var(--border-color);
+  border-radius: 0;
+  outline: none;
+}
+
+.search-box::placeholder {
+  color: var(--muted-text);
+}
+
+/* Navigation */
+nav {
+  background-color: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+  padding: 10px 25px;
+}
+
+.nav-links {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  gap: 15px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.nav-links a {
+  color: var(--text-color);
+  text-decoration: none;
+  font-size: 13px;
+  padding: 8px 15px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  transition: all 0.2s;
+}
+
+.nav-links a:hover {
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-color);
+}
+
+.nav-links .active {
+  border: 1px solid var(--accent-color);
+  color: var(--accent-color);
+  background-color: transparent;
+}
+
+/* Main Content */
+main {
+  max-width: 1200px;
+  margin: 25px auto;
+  padding: 0 20px;
+}
+
+/* Pastes List */
+.pastes-section {
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  margin-bottom: 25px;
+}
+
+.pastes-header {
+  background-color: var(--bg-color);
+  border-bottom: 1px solid var(--border-color);
+  padding: 12px 15px;
+  font-size: 12px;
+  font-weight: bold;
+  text-transform: uppercase;
+  color: var(--muted-text);
+  letter-spacing: 1px;
+}
+
+.paste-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.paste-table th, .paste-table td {
+  padding: 10px 15px;
+  border-bottom: 1px solid var(--border-color);
+  border-right: 1px solid var(--border-color);
+  text-align: left;
+}
+
+.paste-table th {
+  font-size: 11px;
+  color: var(--muted-text);
+  text-align: left;
+}
+
+.paste-table tr:hover {
+  background-color: var(--table-row-alt);
+}
+
+.paste-table td:last-child {
+  border-right: none;
+}
+
+.paste-table tr:last-child td {
+  border-bottom: none;
+}
+
+.paste-title {
+  font-weight: bold;
+  color: var(--accent-color);
+  text-decoration: none;
+}
+
+.paste-meta {
+  font-size: 11px;
+  color: var(--muted-text);
+  margin-top: 4px;
+}
+
+/* Paste Form */
+.paste-form {
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  padding: 20px;
+  margin-bottom: 25px;
+}
+
+.form-group {
+  margin-bottom: 15px;
+}
+
+.form-group label {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 5px;
+  color: var(--muted-text);
+}
+
+.form-group input, .form-group textarea, .form-group select {
+  width: 100%;
+  padding: 8px 10px;
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  border: 1px solid var(--border-color);
+  border-radius: 0;
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.form-group textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+
+.form-group input:focus, .form-group textarea:focus {
+  border-color: var(--accent-color);
+}
+
+.btn {
+  display: inline-block;
+  padding: 8px 15px;
+  background-color: var(--accent-color);
+  color: #ffffff;
+  border: none;
+  border-radius: 0;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: bold;
+  text-align: center;
+  text-decoration: none;
+  transition: background-color 0.2s;
+}
+
+.btn:hover {
+  background-color: var(--accent-hover);
+}
+
+.btn-secondary {
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  border: 1px solid var(--border-color);
+}
+
+.btn-secondary:hover {
+  border-color: var(--accent-color);
+  color: var(--accent-color);
+}
+
+/* User Profile */
+.user-profile {
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  padding: 20px;
+  margin-bottom: 25px;
+}
+
+.user-pfp {
+  width: 80px;
+  height: 80px;
+  border: 2px solid var(--border-color);
+  margin-bottom: 15px;
+  object-fit: cover;
+}
+
+.user-bio {
+  font-size: 13px;
+  line-height: 1.6;
+  margin-top: 10px;
+}
+
+/* Admin Panel */
+.admin-panel {
+  max-width: 1200px;
+  margin: 25px auto;
+  padding: 20px;
+}
+
+.admin-section {
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+.admin-section h3 {
+  font-size: 13px;
+  text-transform: uppercase;
+  color: var(--muted-text);
+  margin-bottom: 15px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+/* Role Badges */
+.role-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: bold;
+  text-transform: uppercase;
+  margin-left: 5px;
+}
+
+.role-officer { background-color: #3a91ff; color: #ffffff; }
+.role-fedded { background-color: #e888cc; color: #ffffff; }
+.role-swatted { background-color: #ffd700; color: #000000; }
+
+/* Ban Effect */
+.banned { color: var(--error-color) !important; }
+.banned .username { text-decoration: line-through; }
+
+/* TOS Page */
+.tos-content {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+.tos-content h2 {
+  font-size: 18px;
+  margin: 30px 0 15px 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+  color: var(--accent-color);
+}
+
+.tos-content h3 {
+  font-size: 15px;
+  margin: 20px 0 10px 0;
+  color: var(--muted-text);
+}
+
+.tos-content p {
+  margin-bottom: 12px;
+  line-height: 1.6;
+}
+
+.tos-content ul {
+  margin: 10px 0 10px 20px;
+}
+
+.tos-content li {
+  margin-bottom: 8px;
+}
+
+/* Forms */
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+  margin-bottom: 15px;
+}
+
+@media (max-width: 600px) {
+  .form-row { grid-template-columns: 1fr; }
+}
+
+/* Flash Messages */
+.flash {
+  padding: 10px 15px;
+  margin-bottom: 15px;
+  border-radius: 0;
+}
+
+.flash-success { background-color: #223; color: #4f7; border: 1px solid #394; }
+.flash-error { background-color: #322; color: #f44; border: 1px solid #911; }
+.flash-warning { background-color: #432; color: #f88; border: 1px solid #931; }
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; scroll-behavior: auto !important; }
+}

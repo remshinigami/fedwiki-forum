@@ -1,0 +1,14 @@
+{
+  "name": "fedwiki-forum",
+  "version": "1.0.0",
+  "description": "Retro 2000s style web forum with Cloudflare D1 database",
+  "main": "functions/index.js",
+  "scripts": {
+    "deploy": "wrangler publish",
+    "start": "wrangler dev"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "wrangler": "^3.80.0"
+  }
+}

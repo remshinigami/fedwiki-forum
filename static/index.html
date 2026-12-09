@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fedwiki Forum - Retro 2000s Style</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="forum-wrapper">
+    <header>
+      <div class="header-content">
+        <a href="/">
+          <img src="/logo.png" alt="Fedwiki Forum" class="logo">
+        </a>
+        <div class="search-container">
+          <input type="text" class="search-box" id="searchInput" placeholder="Search titles or content...">
+        </div>
+      </div>
+    </header>
+
+    <nav>
+      <div class="nav-links">
+        <a href="/">Home</a>
+        <a href="/pastes">Pastes</a>
+        <a href="/users">Users</a>
+        <a href="/admin">Admin</a>
+        <a href="/login">Login</a>
+        <a href="/register">Register</a>
+        <a href="/tos">Terms</a>
+      </div>
+    </nav>
+
+    <main>
+      <!-- Homepage / Default View -->
+      <section id="homepage" class="pastes-section">
+        <div class="pastes-header">
+          <span>Forum Index</span>
+        </div>
+        <table class="paste-table" id="pasteTable">
+          <thead>
+            <tr>
+              <th>Title</th>
+              <th>Comments</th>
+              <th>Views</th>
+              <th>Author</th>
+              <th>Date Added</th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- Pastes will be populated by JavaScript -->
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Login/Register Form -->
+      <section id="auth-section" class="paste-form" style="display:none;">
+        <h2 id="authTitle">Login</h2>
+        <form id="authForm">
+          <div class="form-group">
+            <label for="username">Username</label>
+            <input type="text" id="username" name="username" required>
+          </div>
+          <div class="form-group">
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" required>
+          </div>
+          <button type="submit" class="btn">Login</button>
+        </form>
+        <p style="margin-top: 15px; font-size: 12px; color: var(--muted-text);">
+          Don't have an account? <a href="#" id="switchToRegister">Register</a>
+        </p>
+      </section>
+
+      <!-- Create Paste Form -->
+      <section id="create-paste" class="paste-form" style="display:none;">
+        <h2>Create New Paste</h2>
+        <form id="pasteForm">
+          <div class="form-group">
+            <label for="pasteTitle">Title</label>
+            <input type="text" id="pasteTitle" name="title" placeholder="Enter paste title" required>
+          </div>
+          <div class="form-group">
+            <label for="pasteContent">Content</label>
+            <textarea id="pasteContent" name="content" placeholder="Enter paste content..." required></textarea>
+          </div>
+          <div class="form-group">
+            <label>Options</label>
+            <label><input type="checkbox" id="privateCheck" name="private"> Private (Officer+ only)</label>
+          </div>
+          <button type="submit" class="btn">Create Paste</button>
+          <button type="button" class="btn btn-secondary" onclick="hideCreatePaste()">Cancel</button>
+        </form>
+      </section>
+
+      <!-- User Profile -->
+      <section id="user-profile" class="user-profile" style="display:none;">
+        <img src="/logo.png" alt="Profile Picture" class="user-pfp">
+        <div>
+          <h3 id="profileUsername">Username</h3>
+          <p id="profileBio" class="user-bio">No bio set.</p>
+          <div style="margin-top: 15px;">
+            <h4>My Pastes</h4>
+            <table class="paste-table" style="margin-top: 10px;">
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Views</th>
+                  <th>Date</th>
+                </tr>
+              </thead>
+              <tbody id="userPastes">
+                <!-- User pastes will be populated -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/functions/client.js"></script>
+</body>
+</html>
