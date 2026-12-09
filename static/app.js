@@ -259,6 +259,9 @@
       navAccount.innerHTML =
         '<a href="/login" data-link>Login</a> <span class="navsep">|</span> <a href="/register" data-link>Register</a>';
     }
+
+    var adminLink = document.querySelector('.admin-link');
+    if (adminLink) adminLink.style.display = state.adminAuthed ? '' : 'none';
   }
 
   function msg(kind, text) {
@@ -1044,6 +1047,7 @@
           if (r.ok) {
             state.adminToken = r.token;
             state.adminAuthed = true;
+            renderAccount();
             renderAdmin();
           } else {
             box.innerHTML = msg('error', r.error || 'Invalid admin credentials.');
@@ -1072,6 +1076,7 @@
           if (t === 'logout') {
             state.adminAuthed = false;
             state.adminToken = null;
+            renderAccount();
             renderAdmin();
             return;
           }

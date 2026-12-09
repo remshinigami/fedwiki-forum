@@ -9,29 +9,26 @@
 </head>
 <body>
 
-<div class="page">
-
-  <header class="masthead">
-    <div class="masthead-inner">
-      <a href="/" data-link class="logo-link"><img src="/logo.png" alt="Fedwiki Forum" class="logo"></a>
-    </div>
-  </header>
-
-  <nav class="navbar">
-    <div class="navbar-inner">
+<!-- Top bar: centered logo/banner + nav buttons -->
+<div class="top-bar">
+  <div class="top-inner">
+    <a href="/" data-link class="top-logo"><img src="/logo.png" alt="Fedwiki Forum"></a>
+    <nav class="top-nav">
       <a href="/" data-link data-nav="/" class="navlink">Home</a>
       <a href="/pastes" data-link data-nav="/pastes" class="navlink">Pastes</a>
       <a href="/upload" data-link data-nav="/upload" class="navlink">Add Paste</a>
       <a href="/users" data-link data-nav="/users" class="navlink">Users</a>
       <a href="/upgrade" data-link data-nav="/upgrade" class="navlink">Upgrade</a>
-      <a href="/admin" data-link data-nav="/admin" class="navlink">Admin</a>
+      <a href="/admin" data-link data-nav="/admin" class="navlink admin-link">Admin</a>
       <a href="/tos" class="navlink">Terms of Service</a>
       <span class="navsep">|</span>
       <span id="navAccount" class="navaccount"></span>
-    </div>
-  </nav>
+    </nav>
+  </div>
+</div>
 
-  <!-- Left ad sidebar -->
+<div class="page">
+  <!-- Left ad sidebar (long vertical banners) -->
   <aside class="ad-sidebar left" id="adLeft" aria-label="Left advertisements">
     <div class="ad-slot" id="adLeft1" data-position="left1"></div>
     <div class="ad-slot" id="adLeft2" data-position="left2"></div>
@@ -41,17 +38,16 @@
     <div class="panel"><div class="panel-head">Loading</div><div class="panel-body">Please wait...</div></div>
   </main>
 
-  <!-- Right ad sidebar -->
+  <!-- Right ad sidebar (long vertical banners) -->
   <aside class="ad-sidebar right" id="adRight" aria-label="Right advertisements">
     <div class="ad-slot" id="adRight1" data-position="right1"></div>
     <div class="ad-slot" id="adRight2" data-position="right2"></div>
   </aside>
-
-  <footer class="footer">
-    <p>Fedwiki Forum &middot; All content posted here is subject to the <a href="/tos" class="navlink">Terms of Service</a>.</p>
-  </footer>
-
 </div>
+
+<footer class="footer">
+  <p>Fedwiki Forum &middot; All content posted here is subject to the <a href="/tos" class="navlink">Terms of Service</a>.</p>
+</footer>
 
 <script src="/app.js"></script>
 </body>

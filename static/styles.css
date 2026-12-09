@@ -52,8 +52,8 @@ a:active  { color: var(--link-hover); }
 .page {
   width: 100%;
   max-width: 1360px;
-  margin: 0 auto;
-  padding: 0 0 30px;
+  margin: 16px auto 0;
+  padding: 0 12px 30px;
   display: grid;
   grid-template-columns: var(--ad-width) 1fr var(--ad-width);
   grid-template-areas: "left main right";
@@ -71,25 +71,31 @@ a:active  { color: var(--link-hover); }
   .content { order: 1; }
 }
 
-/* ---------------- Masthead / logo ---------------- */
+/* ---------------- Top bar (logo + nav buttons) ---------------- */
 
-.masthead {
+.top-bar {
   background: #000;
   border-bottom: 1px solid var(--border);
-  padding: 18px 0 14px;
-  grid-column: 1 / -1;
-}
-
-.masthead-inner {
+  padding: 14px 0;
   width: 100%;
-  display: flex;
-  justify-content: center;
-  align-items: center;
 }
 
-.logo-link { display: block; text-align: center; }
+.top-inner {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 0 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
 
-.logo {
+.top-logo {
+  display: block;
+  text-align: center;
+}
+
+.top-logo img {
   display: block;
   margin: 0 auto;
   max-width: 460px;
@@ -99,24 +105,16 @@ a:active  { color: var(--link-hover); }
   border: 0;
 }
 
-/* ---------------- Navigation ---------------- */
-
-.navbar {
-  background: var(--blue-bar);
-  border-bottom: 1px solid #0b1620;
-  padding: 0;
-  grid-column: 1 / -1;
-}
-
-.navbar-inner {
-  max-width: 1360px;
-  margin: 0 auto;
-  padding: 7px 12px;
+.top-nav {
   display: flex;
+  gap: 6px;
   flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 4px;
 }
+
+/* Hide admin link until admin is logged in */
+.admin-link { display: none; }
 
 .navlink {
   color: #cfe0f2;
@@ -162,6 +160,11 @@ a:active  { color: var(--link-hover); }
   width: 100%;
   background: var(--bg-panel);
   border: 1px solid var(--border);
+  min-height: 420px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
 }
 
 .ad-slot-inner {
@@ -604,6 +607,8 @@ table.raw td.actions .btn { padding: 3px 8px; font-size: 10px; margin-right: 4px
 @media (max-width: 640px) {
   .page { grid-template-columns: 1fr; grid-template-areas: "main" "left" "right"; }
   .ad-sidebar { display: none; } /* Hide ads on mobile */
+  .top-inner { gap: 8px; }
+  .top-nav { gap: 4px; }
   .logo { max-width: 90%; }
   .profile-head { flex-direction: column; }
   table.raw td.date, table.raw td.author { width: auto; }
