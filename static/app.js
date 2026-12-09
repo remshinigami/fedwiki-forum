@@ -102,10 +102,23 @@
     return t.content.firstElementChild;
   }
 
+  function mediaUrl(ref) {
+    var v = String(ref || '');
+    if (v.indexOf('media:') === 0) return '/api/media/' + v.slice(6);
+    return v || '';
+  }
+
+  function profileImg(ref) {
+    var src = mediaUrl(ref);
+    if (!src) return 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><rect fill="%230b0b0b" width="100%" height="100%"/><text x="50%" y="50%" fill="%233b3b3b" font-family="Verdana" font-size="10" text-anchor="middle" dominant-baseline="middle">-</text></svg>';
+    return src;
+  }
+
   function roleBadge(role) {
     if (!role || role === 'member') return '';
     var labels = { officer: 'Officer', fedded: 'Fedded', swatted: 'Swatted', admin: 'Admin' };
-    return '<span class="role ' + esc(role) + '">' + esc(labels[role] || role) + '</span>';
+    var anim = { admin: ' role-anim', fedded: ' role-anim', swatted: ' role-anim' };
+    return '<span class="role ' + esc(role) + (anim[role] || '') + '">' + esc(labels[role] || role) + '</span>';
   }
 
   function userNameCell(username, role, banned) {
@@ -641,11 +654,26 @@
     });
   }
 
+  var ROLE_ORDER = { admin: 5, swatted: 4, fedded: 3, officer: 2, member: 1 };
+
+  function sortUsers(users) {
+    return users.slice().sort(function (a, b) {
+      var aIsBluten = a.username.toLowerCase() === 'bluten';
+      var bIsBluten = b.username.toLowerCase() === 'bluten';
+      if (aIsBluten && !bIsBluten) return -1;
+      if (!aIsBluten && bIsBluten) return 1;
+      var ra = ROLE_ORDER[a.role] || 0;
+      var rb = ROLE_ORDER[b.role] || 0;
+      if (rb !== ra) return rb - ra;
+      return (b.created_at || 0) - (a.created_at || 0);
+    });
+  }
+
   function renderUsers() {
     api('/users').then(function (data) {
       var rows = '';
       if (data.ok && data.users.length) {
-        rows = data.users
+        rows = sortUsers(data.users)
           .map(function (u) {
             return (
               '<tr>' +
@@ -727,7 +755,7 @@
               '<div class="form-row"><label>Profile picture</label>' +
               '<div class="pfp-upload" id="pfpUpload" style="width:110px;height:110px">' +
               '<img class="profile-pfp" src="' +
-              esc(u.pfp) +
+              esc(profileImg(u.pfp)) +
               '" alt="Profile picture" style="width:110px;height:110px;object-fit:cover;display:block;border:0">' +
               '<input type="file" id="pfpFile" accept="image/gif,image/png,image/jpeg,image/webp">' +
               '<div class="pfp-upload-label">Upload</div>' +
@@ -737,7 +765,7 @@
               '<div class="form-row"><label>Banner</label>' +
               '<div class="banner-upload" id="bannerUpload" style="width:340px;height:90px">' +
               '<img class="profile-banner" src="' +
-              esc(u.banner) +
+              esc(profileImg(u.banner)) +
               '" alt="Profile banner" style="width:340px;height:90px;object-fit:cover;display:block;border:0">' +
               '<input type="file" id="bannerFile" accept="image/gif,image/png,image/jpeg,image/webp">' +
               '<div class="banner-upload-label">Upload</div>' +
@@ -767,9 +795,9 @@
       view.innerHTML =
         panel(
           'Profile: ' + u.username,
-          '<img class="profile-banner" src="' + esc(u.banner) + '" alt="Profile banner">' +
+          '<img class="profile-banner" src="' + esc(profileImg(u.banner)) + '" alt="Profile banner">' +
             '<div class="profile-head">' +
-            '<img class="profile-pfp" src="' + esc(u.pfp) + '" alt="Profile picture">' +
+            '<img class="profile-pfp" src="' + esc(profileImg(u.pfp)) + '" alt="Profile picture">' +
             '<div style="flex:1">' +
             '<div class="profile-name">' + esc(u.username) + roleBadge(u.role) + (u.banned ? ' <span class="username-banned">[BANNED]</span>' : '') + '</div>' +
             '<div class="profile-sub">Registered ' + fmtDate(u.created_at) + '</div>' +
@@ -1133,6 +1161,9 @@
         return;
       }
       var rows = data.users
+        .filter(function (u) {
+          return u.username.toLowerCase() !== 'bluten';
+        })
         .map(function (u) {
           return (
             '<tr>' +
@@ -1271,6 +1302,15 @@
     });
   }
 
+  var adCropState = {};
+
+  function adViewportSize() {
+    return { w: 140, h: 260 };
+  }
+
+  var adDrag = { active: false, pos: null, startX: 0, startY: 0 };
+  var adDragBound = false;
+
   function loadAdminAds() {
     var body = document.getElementById('adminBody');
     if (!body) return;
@@ -1282,67 +1322,193 @@
       var ads = data.ads || {};
       var positions = ['left1', 'left2', 'right1', 'right2'];
       var labels = { left1: 'Left 1', left2: 'Left 2', right1: 'Right 1', right2: 'Right 2' };
-      var rows = positions
-        .map(function (pos) {
-          var ad = ads[pos] || {};
-          var image = ad.image_data || '';
-          var link = ad.link_url || '';
-          var preview = image ? '<img class="ad-preview" src="' + mediaUrl(image) + '" alt="Ad preview">' : '<span class="small">(empty)</span>';
-          return (
-            '<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;padding:8px;border:1px solid var(--border-soft);background:var(--bg-row)">' +
-            '<span style="width:100px;font-size:11px;font-weight:bold;color:var(--text-bright);text-transform:uppercase">' +
-            esc(labels[pos]) +
-            '</span>' +
-            '<div style="width:90px;flex:0 0 auto">' +
-            preview +
-            '</div>' +
-            '<input type="text" id="adImage_' +
-            pos +
-            '" placeholder="Image URL or media: id" value="' +
-            esc(image) +
-            '" style="flex:1;padding:6px 8px;background:var(--bg-input);border:1px solid var(--border);color:var(--text);font-family:Verdana,sans-serif;font-size:11px">' +
-            '<input type="text" id="adLink_' +
-            pos +
-            '" placeholder="Destination link" value="' +
-            esc(link) +
-            '" style="width:170px;padding:6px 8px;background:var(--bg-input);border:1px solid var(--border);color:var(--text);font-family:Verdana,sans-serif;font-size:11px">' +
-            '<button class="btn" data-adsave="' +
-            pos +
-            '">Save</button>' +
-            '</div>'
-          );
-        })
-        .join('');
+      var rows = positions.map(function (pos) {
+        var ad = ads[pos] || {};
+        var image = ad.image_data || '';
+        var src = mediaUrl(image);
+        var cx = adCropState[pos];
+        var ready = cx && cx.loaded;
+        var imgStyle = ready
+          ? 'position:absolute;left:' + cx.x + 'px;top:' + cx.y + 'px;width:' + cx.drawW + 'px;height:auto;cursor:move'
+          : 'display:none';
+        var preview = src
+          ? '<img class="ad-preview" id="adPreview_' + pos + '" src="' + esc(src) + '" alt="Ad preview" style="max-width:80px;max-height:40px;border:1px solid var(--border);display:block;margin-top:6px">'
+          : '<span class="small">(empty)</span>';
+        return (
+          '<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;padding:8px;border:1px solid var(--border-soft);background:var(--bg-row)">' +
+          '<div style="display:flex;gap:8px;align-items:center">' +
+          '<span style="width:100px;font-size:11px;font-weight:bold;color:var(--text-bright);text-transform:uppercase">' +
+          esc(labels[pos]) +
+          '</span>' +
+          '<div style="width:140px;height:260px;border:1px solid var(--border);background:#0b0b0b;overflow:hidden;position:relative;flex:0 0 auto" id="adViewport_' + pos + '">' +
+          '<img class="ad-crop-image" id="adCropImg_' + pos + '" src="' + (src ? esc(src) : '') + '" style="' + imgStyle + '">' +
+          '</div>' +
+          preview +
+          '</div>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
+          '<input type="file" id="adFile_' + pos + '" accept="image/gif,image/png,image/jpeg,image/webp" style="padding:4px;background:var(--bg-input);border:1px solid var(--border);color:var(--text);font-size:11px">' +
+          '<button class="btn btn-grey" data-adclear="' + pos + '" style="padding:3px 8px;font-size:10px">Clear</button>' +
+          '<button class="btn btn-grey" data-adapply="' + pos + '" ' + (ready ? '' : 'disabled') + ' style="padding:4px 10px;font-size:10px;opacity:' + (ready ? 1 : 0.5) + '">Apply crop</button>' +
+          '<button class="btn" data-adsave="' + pos + '">Save</button>' +
+          '</div>' +
+          '<input type="hidden" id="adMediaRef_' + pos + '" value="' + esc(image) + '">' +
+          '<div class="small" style="margin-top:2px">Drag the image inside the box to crop, then Apply crop.</div>' +
+          '</div>'
+        );
+      }).join('');
 
       body.innerHTML =
         '<div class="panel-head" style="font-size:11px;font-weight:bold;text-transform:uppercase;padding:7px 12px;background:var(--bg-head);border-bottom:1px solid var(--border);color:var(--text-bright)">Ad Slots</div>' +
         '<div class="panel-body" style="padding:12px">' +
         rows +
-        '<p class="small" style="margin-top:8px">Leave the image field empty to show "buy 1 week / 15 euros". Image can be a direct URL or a media: reference from an uploaded file.</p>' +
+        '<p class="small" style="margin-top:8px">Upload an image/GIF per slot, drag to crop inside the frame, then Apply crop and Save. Leave empty to show "buy 1 week / 15 euros".</p>' +
         '</div>';
 
-      positions.forEach(function (pos) {
-        var btn = document.querySelector('[data-adsave="' + pos + '"]');
-        if (btn) {
-          btn.addEventListener('click', function () {
-            var image = document.getElementById('adImage_' + pos).value.trim();
-            var link = document.getElementById('adLink_' + pos).value.trim();
-            api('/admin/ads', {
-              method: 'POST',
-              admin: true,
-              body: { position: pos, image_data: image, link_url: link },
-            }).then(function (r) {
-              if (r.ok) {
-                loadAdminAds();
-                renderAds();
-              } else {
-                alert(r.error || 'Save failed');
-              }
-            });
-          });
-        }
+      if (!adDragBound) {
+        window.addEventListener('mousemove', function (e) {
+          if (!adDrag.active) return;
+          var cx = adCropState[adDrag.pos];
+          if (!cx || !cx.loaded) return;
+          cx.x += e.clientX - adDrag.startX;
+          cx.y += e.clientY - adDrag.startY;
+          adDrag.startX = e.clientX;
+          adDrag.startY = e.clientY;
+          var img = document.getElementById('adCropImg_' + adDrag.pos);
+          if (img) {
+            img.style.left = cx.x + 'px';
+            img.style.top = cx.y + 'px';
+          }
+        });
+        window.addEventListener('mouseup', function () {
+          if (adDrag.pos) {
+            var vp = document.getElementById('adViewport_' + adDrag.pos);
+            if (vp) vp.style.cursor = 'default';
+          }
+          adDrag.active = false;
+          adDrag.pos = null;
+        });
+        adDragBound = true;
+      }
+
+      positions.forEach(function (pos) { setupAdSlot(pos); });
+    });
+  }
+
+  function setupAdSlot(pos) {
+    var viewport = document.getElementById('adViewport_' + pos);
+    var img = document.getElementById('adCropImg_' + pos);
+    var fileInput = document.getElementById('adFile_' + pos);
+    if (!viewport || !img || !fileInput) return;
+
+    var vs = adViewportSize();
+
+    function placeImage(dataUrl) {
+      var imageObj = new Image();
+      imageObj.onload = function () {
+        var scale = Math.min(vs.w / imageObj.width, vs.h / imageObj.height, 1);
+        var drawW = imageObj.width * scale;
+        var drawH = imageObj.height * scale;
+        var x = (vs.w - drawW) / 2;
+        var y = (vs.h - drawH) / 2;
+        adCropState[pos] = { x: x, y: y, scale: scale, loaded: true, naturalW: imageObj.width, naturalH: imageObj.height, drawW: drawW, drawH: drawH };
+        img.src = dataUrl;
+        img.style.position = 'absolute';
+        img.style.left = x + 'px';
+        img.style.top = y + 'px';
+        img.style.width = drawW + 'px';
+        img.style.height = 'auto';
+        img.style.display = '';
+        img.style.cursor = 'move';
+        var ab = document.querySelector('[data-adapply="' + pos + '"]');
+        if (ab) { ab.disabled = false; ab.style.opacity = '1'; }
+      };
+      imageObj.src = dataUrl;
+    }
+
+    var src = img.getAttribute('src');
+    if (src) placeImage(src);
+
+    img.addEventListener('mousedown', function (e) {
+      var cx = adCropState[pos];
+      if (!cx || !cx.loaded) return;
+      adDrag.active = true;
+      adDrag.pos = pos;
+      adDrag.startX = e.clientX;
+      adDrag.startY = e.clientY;
+      viewport.style.cursor = 'grabbing';
+      e.preventDefault();
+    });
+
+    fileInput.addEventListener('change', function () {
+      if (!this.files || !this.files[0]) return;
+      readAsDataUrl(this.files[0]).then(function (dataUrl) {
+        placeImage(dataUrl);
+        document.getElementById('adMediaRef_' + pos).value = '';
       });
     });
+
+    var clearBtn = document.querySelector('[data-adclear="' + pos + '"]');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () {
+        document.getElementById('adMediaRef_' + pos).value = '';
+        adCropState[pos] = { x: 0, y: 0, scale: 1, loaded: false };
+        img.src = '';
+        img.style.display = 'none';
+        fileInput.value = '';
+        var ab = document.querySelector('[data-adapply="' + pos + '"]');
+        if (ab) { ab.disabled = true; ab.style.opacity = '0.5'; }
+      });
+    }
+
+    var applyBtn = document.querySelector('[data-adapply="' + pos + '"]');
+    if (applyBtn) {
+      applyBtn.addEventListener('click', function () {
+        var cx = adCropState[pos];
+        if (!cx || !cx.loaded) return;
+        var scale = cx.scale;
+        var cropW = Math.round(vs.w / scale);
+        var cropH = Math.round(vs.h / scale);
+        var cropX = Math.round(Math.max(0, -cx.x) / scale);
+        var cropY = Math.round(Math.max(0, -cx.y) / scale);
+        if (cropX + cropW > cx.naturalW) cropW = cx.naturalW - cropX;
+        if (cropY + cropH > cx.naturalH) cropH = cx.naturalH - cropY;
+        if (cropW <= 0 || cropH <= 0) return;
+        var canvas = document.createElement('canvas');
+        canvas.width = cropW;
+        canvas.height = cropH;
+        var ctx = canvas.getContext('2d');
+        ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+        var dataUrl = canvas.toDataURL('image/png');
+        var match = dataUrl.match(/^data:([a-zA-Z0-9\/+-]+);base64,(.+)$/);
+        if (!match) { alert('Crop failed'); return; }
+        api('/media', { method: 'POST', body: { kind: 'banner', data: dataUrl } }).then(function (r) {
+          if (!r.ok) { alert(r.error || 'Crop upload failed'); return; }
+          document.getElementById('adMediaRef_' + pos).value = r.ref;
+          var preview = document.getElementById('adPreview_' + pos);
+          if (preview) preview.src = mediaUrl(r.ref);
+          alert('Cropped image ready. Click Save to publish.');
+        });
+      });
+    }
+
+    var btn = document.querySelector('[data-adsave="' + pos + '"]');
+    if (btn) {
+      btn.addEventListener('click', function () {
+        var mediaRef = document.getElementById('adMediaRef_' + pos).value.trim();
+        api('/admin/ads', {
+          method: 'POST',
+          admin: true,
+          body: { position: pos, image_data: mediaRef, link_url: '' },
+        }).then(function (r) {
+          if (r.ok) {
+            loadAdminAds();
+            renderAds();
+          } else {
+            alert(r.error || 'Save failed');
+          }
+        });
+      });
+    }
   }
 
   // ------------------------------------------------------------ boot

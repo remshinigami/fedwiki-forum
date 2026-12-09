@@ -690,7 +690,7 @@ function shapePaste(p, now = Date.now()) {
 function mediaUrl(ref) {
   const v = String(ref || '');
   if (v.indexOf('media:') === 0) return '/api/media/' + v.slice(6);
-  return v || '/logo.png';
+  return v || '';
 }
 
 async function publicUser(user, env) {

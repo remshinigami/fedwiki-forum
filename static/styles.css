@@ -329,6 +329,42 @@ table.raw td.author { white-space: nowrap; width: 160px; }
 .role.swatted { color: #1c1704; background: var(--swatted); }
 .role.member  { color: #b9b9b9; background: #3a3a3a; }
 .role.admin   { color: #1a0707; background: var(--red); }
+.role.fedded  { color: #1b0d14; background: var(--fedded); }
+.role.swatted { color: #1c1704; background: var(--swatted); }
+
+@keyframes roleShine {
+  0%   { transform: translateX(-100%) translateY(-100%) rotate(45deg); }
+  40%  { transform: translateX(120%) translateY(-100%) rotate(45deg); }
+  60%  { transform: translateX(120%) translateY(120%) rotate(45deg); }
+  100% { transform: translateX(-100%) translateY(120%) rotate(45deg); }
+}
+
+.role.role-anim {
+  position: relative;
+  overflow: hidden;
+}
+
+.role.role-anim::after {
+  content: '';
+  position: absolute;
+  top: -50%; left: -50%;
+  width: 200%; height: 200%;
+  background: linear-gradient(
+    45deg,
+    transparent 0%,
+    rgba(255,255,255,0.35) 25%,
+    transparent 50%,
+    rgba(255,255,255,0.35) 75%,
+    transparent 100%
+  );
+  animation: roleShine 2.5s infinite;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.role.admin.role-anim { background: linear-gradient(135deg, #d84a4a 0%, #b02a2a 100%); }
+.role.fedded.role-anim { background: linear-gradient(135deg, #e58ab8 0%, #c15a98 100%); }
+.role.swatted.role-anim { background: linear-gradient(135deg, #e0b73c 0%, #b88a1c 100%); }
 
 .username-banned { color: var(--red); font-weight: bold; }
 .username { font-weight: bold; }
