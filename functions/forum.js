@@ -21,7 +21,7 @@ export async function onRequest(context) {
 
   const catRows = CATEGORIES.map(cat => (
     '<tr>' +
-    '<td class="cat-name"><a href="/forum/' + cat.key + '" style="font-weight:bold;color:var(--link);">' + escHtml(cat.label) + '</a></td>' +
+    '<td class="cat-name"><a href="/forum/' + cat.key + '" data-link style="font-weight:bold;color:var(--link);">' + escHtml(cat.label) + '</a></td>' +
     '<td class="cat-desc">' + escHtml(cat.desc) + '</td>' +
     '<td class="cat-count">' + counts[cat.key] + ' posts</td>' +
     '</tr>'
