@@ -116,16 +116,16 @@
 
   function roleBadge(role) {
     if (!role || role === 'member') return '';
-    var labels = { officer: 'Officer', fedded: 'Fedded', swatted: 'Swatted', admin: 'Admin' };
-    return '<span class="role ' + esc(role) + '">' + esc(labels[role] || role) + '</span>';
+    var labels = { officer: '[Officer]', fedded: '[Fedded]', swatted: '[Swatted]', admin: '[Admin]' };
+    return ' <span class="role-tag role-' + esc(role) + '">' + esc(labels[role] || role) + '</span>';
   }
 
   function userNameCell(username, role, banned) {
     var cls = banned ? 'username-banned' : 'username';
     return (
-      '<a href="/user/' + encodeURIComponent(username) + '" data-link class="' + cls + '">' +
+      '<span class="' + cls + '"><a href="/user/' + encodeURIComponent(username) + '" data-link>' +
       esc(username) +
-      '</a>' +
+      '</a></span>' +
       roleBadge(role)
     );
   }
@@ -250,12 +250,15 @@
     if (!navAccount) return;
     var profileLink = document.getElementById('navProfile');
     if (state.user) {
+      var rb = (state.user.role && state.user.role !== 'member')
+        ? ' <span class="role-tag role-' + esc(state.user.role) + '">[' + esc({officer:'Officer',fedded:'Fedded',swatted:'Swatted',admin:'Admin'}[state.user.role] || state.user.role) + ']</span>'
+        : '';
       navAccount.innerHTML =
-        'Logged in as <a href="/user/' +
+        'Logged in as <span class="username"><a href="/user/' +
         encodeURIComponent(state.user.username) +
         '" data-link>' +
         esc(state.user.username) +
-        '</a> <span class="navsep">|</span> <a href="#" id="logoutLink">Logout</a>';
+        '</a></span>' + rb + ' <span class="navsep">|</span> <a href="#" id="logoutLink">Logout</a>';
       var lo = document.getElementById('logoutLink');
       if (lo) {
         lo.addEventListener('click', function (e) {

@@ -67,14 +67,14 @@ function fmtDate(ms) {
 
 function roleBadge(role) {
   if (!role || role === 'member') return '';
-  const labels = { officer: 'Officer', fedded: 'Fedded', swatted: 'Swatted', admin: 'Admin' };
-  return '<span class="role ' + escHtml(role) + '">' + escHtml(labels[role] || role) + '</span>';
+  const labels = { officer: '[Officer]', fedded: '[Fedded]', swatted: '[Swatted]', admin: '[Admin]' };
+  return ' <span class="role-tag role-' + escHtml(role) + '">' + escHtml(labels[role] || role) + '</span>';
 }
 
 function userNameCell(username, role, banned) {
   const cls = banned ? 'username-banned' : 'username';
-  return '<a href="/user/' + encodeURIComponent(username) + '">' +
-    escHtml(username) + '</a>' + roleBadge(role);
+  return '<span class="' + cls + '"><a href="/user/' + encodeURIComponent(username) + '">' +
+    escHtml(username) + '</a></span>' + roleBadge(role);
 }
 
 async function currentUser(env, request) {
@@ -91,7 +91,10 @@ async function renderNav(env, request) {
   let account = '';
   let profile = '';
   if (user) {
-    account = 'Logged in as <a href="/user/' + encodeURIComponent(user.username) + '">' + escHtml(user.username) + '</a> ' +
+    const roleBadgeHtml = (user.role && user.role !== 'member')
+      ? ' <span class="role-tag role-' + escHtml(user.role) + '">[' + escHtml({officer:'Officer',fedded:'Fedded',swatted:'Swatted',admin:'Admin'}[user.role] || user.role) + ']</span>'
+      : '';
+    account = 'Logged in as <span class="username"><a href="/user/' + encodeURIComponent(user.username) + '">' + escHtml(user.username) + '</a></span>' + roleBadgeHtml + ' ' +
       '<span class="navsep">|</span> <a href="/logout">Logout</a>';
     profile = '<a href="/user/' + encodeURIComponent(user.username) + '" class="navlink profile-link">Profile</a>';
   } else {

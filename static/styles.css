@@ -21,12 +21,12 @@
   --blue-bar:      #1d3550;
   --btn:           #35506e;
   --btn-hover:     #456a90;
-  --red:           #d84a4a;
+  --red:           #ff3333;
   --green:         #5c9c4e;
-  --yellow:        #b58f2a;
-  --officer:       #74b3e0;
-  --fedded:        #e58ab8;
-  --swatted:       #e0b73c;
+  --yellow:        #ffd700;
+  --officer:       #33ccff;
+  --fedded:        #ff66cc;
+  --swatted:       #ffd700;
   --ad-width:      160px;
 }
 
@@ -313,24 +313,21 @@ table.raw td.author { white-space: nowrap; width: 160px; }
 
 /* ---------------- Roles & banned ---------------- */
 
-.role {
-  font-size: 11px;
-  font-weight: bold;
-  font-family: Verdana, Geneva, "DejaVu Sans", Tahoma, sans-serif;
-  padding: 1px 6px;
-  margin-left: 5px;
-  border: 1px solid;
-  vertical-align: middle;
-  background: #0a0a0a;
-  text-transform: none;
-  letter-spacing: normal;
+.role-tag {
+  background: transparent;
+  padding: 0;
+  font-weight: 700;
+  font-size: 13px;
+  font-family: inherit;
+  text-shadow: 0 0 4px currentColor, 0 0 8px currentColor;
+  margin-left: 4px;
 }
 
-.role.officer { color: var(--officer); border-color: var(--officer); }
-.role.fedded  { color: var(--fedded); border-color: var(--fedded); }
-.role.swatted { color: var(--swatted); border-color: var(--swatted); }
-.role.admin   { color: var(--red); border-color: var(--red); }
-.role.member  { color: var(--text-bright); border-color: var(--text-bright); }
+.role-tag.role-admin { color: var(--red); }
+.role-tag.role-swatted { color: var(--swatted); }
+.role-tag.role-fedded { color: var(--fedded); }
+.role-tag.role-officer { color: var(--officer); }
+.role-tag.role-member { color: var(--text-bright); }
 
 
 .username-banned { color: var(--red); font-weight: bold; }
