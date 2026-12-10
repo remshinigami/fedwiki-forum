@@ -106,6 +106,8 @@ async function renderNav(env, request) {
     '<a href="/" class="top-logo"><img src="/logo.png" alt="Fedwiki Forum"></a>' +
     '<nav class="top-nav">' +
     '<a href="/" class="navlink" style="text-decoration:none;color:inherit">Home</a> ' +
+    '<a href="/pastes" class="navlink">Pastes</a> ' +
+    '<a href="/forum" class="navlink">Forum</a> ' +
     '<a href="/users" class="navlink">Users</a> ' +
     '<a href="/upgrade" class="navlink">Upgrade</a> ' +
     '<a href="/tos" class="navlink">Terms of Service</a> ' +

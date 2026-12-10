@@ -172,8 +172,8 @@ export async function onRequest(context) {
       const token = 'u_' + crypto.randomUUID();
       const hash = await sha256Hex(password);
       await env.DB.prepare(
-        `INSERT INTO users (username, password, password_hash, role, pfp, banner, bio, banned, ip_address, token, created_at)
-         VALUES (?, ?, ?, 'member', NULL, NULL, '', 0, ?, ?, ?)`
+        `INSERT INTO users (username, password, password_hash, role, bio, banned, ip_address, token, created_at)
+         VALUES (?, ?, ?, 'member', '', 0, ?, ?, ?)`
       ).bind(username, password, hash, clientIp(request), token, Date.now()).run();
 
       const user = await env.DB.prepare('SELECT * FROM users WHERE token = ?').bind(token).first();
@@ -570,6 +570,51 @@ export async function onRequest(context) {
           'Access-Control-Allow-Origin': 'https://fedwiki-forum.pages.dev',
         },
       });
+    }
+
+    // ---- forum posts ----
+    if (path === '/forum/posts' && method === 'POST') {
+      const auth = await requireUser(env, request);
+      if (auth.error) return auth.error;
+      const body = await readBody(request);
+      const category = String(body.category || '');
+      const VALID_CATEGORIES = ['gaming', 'breach', 'stealer'];
+      if (!VALID_CATEGORIES.includes(category)) return err('Invalid category');
+      const title = String(body.title || '').trim().slice(0, 200);
+      const description = String(body.description || '').slice(0, 5000);
+      const link = String(body.link || '').trim();
+      if (!title) return err('Title is required');
+      if (!description) return err('Description is required');
+      if (!link) return err('Link is required');
+
+      const created = Date.now();
+      const res = await env.DB.prepare(
+        `INSERT INTO forum_posts (author, category, title, description, link, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      ).bind(auth.user.username, category, title, description, link, created).run();
+
+      const post = await env.DB.prepare('SELECT * FROM forum_posts WHERE id = ?').bind(res.meta.last_row_id).first();
+      return json({ ok: true, post });
+    }
+
+    // ---- forum comments ----
+    if (path === '/forum/comments' && method === 'POST') {
+      const auth = await requireUser(env, request);
+      if (auth.error) return auth.error;
+      const body = await readBody(request);
+      const postId = Number(body.post_id);
+      const content = String(body.content || '').trim().slice(0, 5000);
+      if (!postId) return err('Post ID is required');
+      if (!content) return err('Comment cannot be empty');
+
+      const post = await env.DB.prepare('SELECT * FROM forum_posts WHERE id = ?').bind(postId).first();
+      if (!post) return err('Post not found', 404);
+
+      await env.DB.prepare(
+        'INSERT INTO forum_comments (post_id, author, content, created_at) VALUES (?, ?, ?, ?)'
+      ).bind(postId, auth.user.username, content, Date.now()).run();
+
+      return json({ ok: true });
     }
 
     // ---- admin ----

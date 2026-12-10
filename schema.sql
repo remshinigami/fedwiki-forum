@@ -102,3 +102,28 @@ CREATE TABLE IF NOT EXISTS media_chunks (
   data     TEXT NOT NULL,
   PRIMARY KEY (media_id, seq)
 );
+
+-- forum: categories are fixed (gaming, breach, stealer)
+CREATE TABLE IF NOT EXISTS forum_posts (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  author      TEXT NOT NULL,
+  category    TEXT NOT NULL,     -- 'gaming', 'breach', 'stealer'
+  title       TEXT NOT NULL,
+  description TEXT NOT NULL,
+  link        TEXT NOT NULL,     -- hidden until user comments (or author/admin)
+  created_at  INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_forum_posts_category ON forum_posts (category, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_forum_posts_author ON forum_posts (author);
+
+CREATE TABLE IF NOT EXISTS forum_comments (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  post_id    INTEGER NOT NULL,
+  author     TEXT NOT NULL,
+  content    TEXT NOT NULL,
+  created_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_forum_comments_post ON forum_comments (post_id, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_forum_comments_author ON forum_comments (author);
