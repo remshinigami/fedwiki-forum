@@ -1165,20 +1165,36 @@
       var posts = data.ok && data.posts ? data.posts : [];
       var pag = data && data.pagination ? data.pagination : { page: 1, perPage: 25, total: 0, totalPages: 1 };
       var rows = posts.map(function (p) {
+        var replies = p.comment_count || 0;
         return (
           '<tr>' +
           '<td><a href="/forum/' + esc(category) + '/' + p.id + '" data-link class="paste-title">' + esc(p.title) + '</a></td>' +
           '<td class="author">' + userNameCell(p.author, null, null) + '</td>' +
+          '<td class="num">' + replies + '</td>' +
           '<td class="date">' + fmtDate(p.created_at) + '</td>' +
-          '<td class="num">0</td>' +
           '</tr>'
         );
       }).join('');
+
+      // Breadcrumb navigation
+      var breadcrumb =
+        '<div class="breadcrumb" style="margin-bottom:8px;font-size:11px;color:var(--text-dim)">' +
+        '<a href="/" data-link style="color:var(--link)">[ Index ]</a> &gt; ' +
+        '<a href="/forum" data-link style="color:var(--link)">[ Forum ]</a> &gt; ' +
+        '<a href="/forum/' + esc(category) + '" data-link style="color:var(--link);font-weight:bold">[ ' + esc(label) + ' ]</a>' +
+        '</div>';
+
+      // New Post button (top right) for logged-in users
+      var newPostBtn = '';
+      if (state.user) {
+        newPostBtn = '<a href="/forum/new/' + esc(category) + '" data-link class="btn btn-green" style="float:right;margin-bottom:8px">New Post</a>';
+      }
+
       var newPostForm = '';
       if (state.user) {
         newPostForm =
-          '<div class="panel" style="margin-bottom:14px">' +
-          '<div class="panel-head">New Post in ' + esc(label) + '</div>' +
+          '<div class="panel" style="margin-bottom:14px;display:none" id="newPostForm">' +
+          '<div class="panel-head">New Post in ' + esc(label) + ' <a href="#" id="cancelNewPost" class="btn btn-grey" style="float:right;font-size:10px;padding:2px 8px">Cancel</a></div>' +
           '<div class="panel-body">' +
           '<form id="forumPostForm" class="form-narrow">' +
           '<input type="hidden" name="category" value="' + esc(category) + '">' +
@@ -1191,15 +1207,38 @@
       } else {
         newPostForm = '<p class="small" style="margin-bottom:10px"><a href="/login" data-link>Log in</a> to create a post.</p>';
       }
+
       view.innerHTML = panel(
         'Forum / ' + esc(label),
+        breadcrumb + newPostBtn +
+        '<div style="clear:both"></div>' +
         newPostForm +
-        '<table class="raw"><thead><tr><th>Title</th><th class="author">Author</th><th class="date">Date</th><th class="num">Replies</th></tr></thead><tbody>' +
+        '<table class="raw"><thead><tr><th>Title</th><th class="author">Author</th><th class="num">Replies</th><th class="date">Date</th></tr></thead><tbody>' +
         (rows || '<tr class="empty-row"><td colspan="4">No posts in this category yet.</td></tr>') +
         '</tbody></table>' +
         renderPagination(pag, 'forum-' + category)
       );
       wirePagination('forum-' + category);
+
+      // Toggle new post form
+      var newPostLink = document.querySelector('a[href="/forum/new/' + esc(category) + '"]');
+      var newPostFormEl = document.getElementById('newPostForm');
+      var cancelBtn = document.getElementById('cancelNewPost');
+      if (newPostLink && newPostFormEl) {
+        newPostLink.addEventListener('click', function (e) {
+          e.preventDefault();
+          newPostFormEl.style.display = 'block';
+          newPostLink.style.display = 'none';
+        });
+      }
+      if (cancelBtn && newPostFormEl && newPostLink) {
+        cancelBtn.addEventListener('click', function (e) {
+          e.preventDefault();
+          newPostFormEl.style.display = 'none';
+          newPostLink.style.display = 'block';
+        });
+      }
+
       var form = document.getElementById('forumPostForm');
       if (form) {
         form.addEventListener('submit', function (e) {

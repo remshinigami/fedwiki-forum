@@ -595,7 +595,11 @@ export async function onRequest(context) {
 
       if (category) {
         const { results: posts } = await env.DB.prepare(
-          'SELECT * FROM forum_posts WHERE category = ? ORDER BY created_at DESC LIMIT ? OFFSET ?'
+          `SELECT fp.*,
+            (SELECT COUNT(*) FROM forum_comments fc WHERE fc.post_id = fp.id) AS comment_count
+           FROM forum_posts fp
+           WHERE fp.category = ?
+           ORDER BY fp.created_at DESC LIMIT ? OFFSET ?`
         ).bind(category, PAGE_SIZE, offset).all();
 
         const { results: countRes } = await env.DB.prepare(
@@ -616,7 +620,11 @@ export async function onRequest(context) {
       const id = Number(forumPostMatch[1]);
       const viewer = await currentUser(env, request);
 
-      const post = await env.DB.prepare('SELECT * FROM forum_posts WHERE id = ?').bind(id).first();
+      const post = await env.DB.prepare(
+        `SELECT fp.*,
+          (SELECT COUNT(*) FROM forum_comments fc WHERE fc.post_id = fp.id) AS comment_count
+         FROM forum_posts fp WHERE fp.id = ?`
+      ).bind(id).first();
       if (!post) return err('Post not found', 404);
 
       const isAuthor = viewer && viewer.username === post.author;
