@@ -15,7 +15,9 @@ export async function onRequest(context) {
   const CATEGORY_LABELS = { gaming: 'Gaming', breach: 'Breach', stealer: 'Stealer' };
 
   const post = await env.DB.prepare(
-    'SELECT * FROM forum_posts WHERE id = ? AND category = ?'
+    `SELECT fp.*, u.role AS author_role, u.banned AS author_banned
+     FROM forum_posts fp LEFT JOIN users u ON u.username = fp.author
+     WHERE fp.id = ? AND fp.category = ?`
   ).bind(id, category).first();
 
   if (!post) return new Response('Not found', { status: 404 });
@@ -81,7 +83,7 @@ export async function onRequest(context) {
 
   const body =
     breadcrumb +
-    '<div class="paste-meta-line"><strong>' + escHtml(post.title) + '</strong> &middot; by ' + userNameCell(post.author, null, null) +
+    '<div class="paste-meta-line"><strong>' + escHtml(post.title) + '</strong> &middot; by ' + userNameCell(post.author, post.author_role, post.author_banned) +
     ' &middot; ' + fmtDate(post.created_at) + '</div>' +
     '<div class="paste-body" style="margin-top:10px">' + escHtml(String(post.description || '')) + '</div>' +
     linkHtml +

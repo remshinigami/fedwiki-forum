@@ -17,11 +17,12 @@ export async function onRequest(context) {
   const CATEGORY_LABELS = { gaming: 'Gaming', breach: 'Breach', stealer: 'Stealer' };
   const label = CATEGORY_LABELS[category];
 
-  // Get posts with comment counts
+  // Get posts with comment counts and author roles
   const { results: posts } = await env.DB.prepare(
     `SELECT fp.*,
-      (SELECT COUNT(*) FROM forum_comments fc WHERE fc.post_id = fp.id) AS comment_count
-     FROM forum_posts fp
+      (SELECT COUNT(*) FROM forum_comments fc WHERE fc.post_id = fp.id) AS comment_count,
+      u.role AS author_role, u.banned AS author_banned
+     FROM forum_posts fp LEFT JOIN users u ON u.username = fp.author
      WHERE fp.category = ?
      ORDER BY fp.created_at DESC LIMIT ? OFFSET ?`
   ).bind(category, PAGE_SIZE, offset).all();
@@ -35,7 +36,7 @@ export async function onRequest(context) {
   const postRows = (posts || []).map(p => (
     '<tr>' +
     '<td><a href="/forum/' + category + '/' + p.id + '" class="paste-title" data-link>' + escHtml(p.title) + '</a></td>' +
-    '<td class="author">' + userNameCell(p.author, null, null) + '</td>' +
+    '<td class="author">' + userNameCell(p.author, p.author_role, p.author_banned) + '</td>' +
     '<td class="num">' + (p.comment_count || 0) + '</td>' +
     '<td class="date">' + fmtDate(p.created_at) + '</td>' +
     '</tr>'
