@@ -70,9 +70,18 @@ export async function onRequest(context) {
       '</div>';
   }
 
+  // Breadcrumb navigation
+  const breadcrumb =
+    '<div class="breadcrumb" style="margin-bottom:8px;font-size:11px;color:var(--text-dim)">' +
+    '<a href="/" data-link style="color:var(--link)">[ Index ]</a> &gt; ' +
+    '<a href="/forum" data-link style="color:var(--link)">[ Forum ]</a> &gt; ' +
+    '<a href="/forum/' + category + '" data-link style="color:var(--link)">[ ' + escHtml(CATEGORY_LABELS[category]) + ' ]</a> &gt; ' +
+    '<span style="color:var(--text-bright)">[ ' + escHtml(post.title) + ' ]</span>' +
+    '</div>';
+
   const body =
-    '<div class="paste-meta-line"><a href="/forum/' + category + '">« ' + escHtml(CATEGORY_LABELS[category]) + '</a> &middot; ' +
-    '<strong>' + escHtml(post.title) + '</strong> &middot; by ' + userNameCell(post.author, null, null) +
+    breadcrumb +
+    '<div class="paste-meta-line"><strong>' + escHtml(post.title) + '</strong> &middot; by ' + userNameCell(post.author, null, null) +
     ' &middot; ' + fmtDate(post.created_at) + '</div>' +
     '<div class="paste-body" style="margin-top:10px">' + escHtml(String(post.description || '')) + '</div>' +
     linkHtml +

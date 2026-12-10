@@ -17,8 +17,13 @@ export async function onRequest(context) {
   const CATEGORY_LABELS = { gaming: 'Gaming', breach: 'Breach', stealer: 'Stealer' };
   const label = CATEGORY_LABELS[category];
 
+  // Get posts with comment counts
   const { results: posts } = await env.DB.prepare(
-    'SELECT * FROM forum_posts WHERE category = ? ORDER BY created_at DESC LIMIT ? OFFSET ?'
+    `SELECT fp.*,
+      (SELECT COUNT(*) FROM forum_comments fc WHERE fc.post_id = fp.id) AS comment_count
+     FROM forum_posts fp
+     WHERE fp.category = ?
+     ORDER BY fp.created_at DESC LIMIT ? OFFSET ?`
   ).bind(category, PAGE_SIZE, offset).all();
 
   const { results: countRes } = await env.DB.prepare(
@@ -29,19 +34,33 @@ export async function onRequest(context) {
 
   const postRows = (posts || []).map(p => (
     '<tr>' +
-    '<td><a href="/forum/' + category + '/' + p.id + '" class="paste-title">' + escHtml(p.title) + '</a></td>' +
+    '<td><a href="/forum/' + category + '/' + p.id + '" class="paste-title" data-link>' + escHtml(p.title) + '</a></td>' +
     '<td class="author">' + userNameCell(p.author, null, null) + '</td>' +
+    '<td class="num">' + (p.comment_count || 0) + '</td>' +
     '<td class="date">' + fmtDate(p.created_at) + '</td>' +
-    '<td class="num">0</td>' +
     '</tr>'
   )).join('');
+
+  // Breadcrumb navigation
+  const breadcrumb =
+    '<div class="breadcrumb" style="margin-bottom:8px;font-size:11px;color:var(--text-dim)">' +
+    '<a href="/" data-link style="color:var(--link)">[ Index ]</a> &gt; ' +
+    '<a href="/forum" data-link style="color:var(--link)">[ Forum ]</a> &gt; ' +
+    '<a href="/forum/' + category + '" data-link style="color:var(--link);font-weight:bold">[ ' + escHtml(label) + ' ]</a>' +
+    '</div>';
+
+  // New Post button (top right) for logged-in users
+  let newPostBtn = '';
+  if (viewer) {
+    newPostBtn = '<a href="/forum/new/' + category + '" data-link class="btn btn-green" style="float:right;margin-bottom:8px">New Post</a>';
+  }
 
   // Inline new post form for logged-in users
   let newPostForm = '';
   if (viewer) {
     newPostForm =
-      '<div class="panel" style="margin-bottom:14px">' +
-      '<div class="panel-head">New Post in ' + escHtml(label) + '</div>' +
+      '<div class="panel" style="margin-bottom:14px;display:none" id="newPostForm">' +
+      '<div class="panel-head">New Post in ' + escHtml(label) + ' <a href="#" id="cancelNewPost" class="btn btn-grey" style="float:right;font-size:10px;padding:2px 8px">Cancel</a></div>' +
       '<div class="panel-body">' +
       '<form method="post" action="/api/forum/posts" class="form-narrow">' +
       '<input type="hidden" name="category" value="' + category + '">' +
@@ -52,15 +71,31 @@ export async function onRequest(context) {
       '</form>' +
       '</div></div>';
   } else {
-    newPostForm = '<p class="small" style="margin-bottom:10px"><a href="/login">Log in</a> to create a post.</p>';
+    newPostForm = '<p class="small" style="margin-bottom:10px"><a href="/login" data-link>Log in</a> to create a post.</p>';
   }
 
   const body =
+    breadcrumb + newPostBtn +
+    '<div style="clear:both"></div>' +
     newPostForm +
-    '<table class="raw"><thead><tr><th>Title</th><th class="author">Author</th><th class="date">Date</th><th class="num">Replies</th></tr></thead><tbody>' +
+    '<table class="raw"><thead><tr><th>Title</th><th class="author">Author</th><th class="num">Replies</th><th class="date">Date</th></tr></thead><tbody>' +
     (postRows || '<tr class="empty-row"><td colspan="4">No posts in this category yet.</td></tr>') +
     '</tbody></table>' +
-    renderPagination(page, totalPages);
+    renderPagination(page, totalPages) +
+    // Client-side toggle for new post form
+    '<script>' +
+    'document.addEventListener("DOMContentLoaded", function() {' +
+    '  var newPostLink = document.querySelector(\'a[href="/forum/new/' + category + '"]\');' +
+    '  var newPostFormEl = document.getElementById("newPostForm");' +
+    '  var cancelBtn = document.getElementById("cancelNewPost");' +
+    '  if (newPostLink && newPostFormEl) {' +
+    '    newPostLink.addEventListener("click", function(e) { e.preventDefault(); newPostFormEl.style.display = "block"; newPostLink.style.display = "none"; });' +
+    '  }' +
+    '  if (cancelBtn && newPostFormEl && newPostLink) {' +
+    '    cancelBtn.addEventListener("click", function(e) { e.preventDefault(); newPostFormEl.style.display = "none"; newPostLink.style.display = "block"; });' +
+    '  }' +
+    '});' +
+    '</script>';
 
   return new Response(pageShell('Forum / ' + escHtml(label), nav, body), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
