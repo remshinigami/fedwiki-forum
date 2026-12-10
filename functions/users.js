@@ -7,13 +7,12 @@ export async function onRequest(context) {
   ).all();
   const rows = (results || []).map(u => (
     '<tr><td class="author">'+userNameCell(u.username, u.role, u.banned)+'</td>' +
-    '<td>'+roleBadge(u.role)+'</td>' +
     '<td>'+(u.banned ? '<span style="color:var(--red)">banned</span>' : '-')+'</td>' +
     '<td class="date">'+fmtDate(u.created_at)+'</td></tr>'
   )).join('');
   const body = '<p class="small">Registered users of the Fedwiki Forum.</p>' +
-    '<table class="raw"><thead><tr><th class="author">User</th><th>Role</th><th>Status</th><th>Joined</th></tr></thead><tbody>' +
-    (rows || '<tr class="empty-row"><td colspan="4">No users registered yet.</td></tr>') +
+    '<table class="raw"><thead><tr><th class="author">User</th><th>Status</th><th>Joined</th></tr></thead><tbody>' +
+    (rows || '<tr class="empty-row"><td colspan="3">No users registered yet.</td></tr>') +
     '</tbody></table>';
   return new Response(pageShell('Users', nav, body), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }

@@ -314,21 +314,23 @@ table.raw td.author { white-space: nowrap; width: 160px; }
 /* ---------------- Roles & banned ---------------- */
 
 .role {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: bold;
-  text-transform: uppercase;
-  letter-spacing: .5px;
-  padding: 1px 5px;
+  font-family: Verdana, Geneva, "DejaVu Sans", Tahoma, sans-serif;
+  padding: 1px 6px;
   margin-left: 5px;
-  border: 1px solid #000000;
+  border: 1px solid;
   vertical-align: middle;
+  background: #0a0a0a;
+  text-transform: none;
+  letter-spacing: normal;
 }
 
-.role.officer { color: #08131c; background: var(--officer); }
-.role.fedded  { color: #1b0d14; background: var(--fedded); }
-.role.swatted { color: #1c1704; background: var(--swatted); }
-.role.member  { color: #949494; background: #2e2e2e; }
-.role.admin   { color: #1a0707; background: var(--red); }
+.role.officer { color: var(--officer); border-color: var(--officer); }
+.role.fedded  { color: var(--fedded); border-color: var(--fedded); }
+.role.swatted { color: var(--swatted); border-color: var(--swatted); }
+.role.admin   { color: var(--red); border-color: var(--red); }
+.role.member  { color: var(--text-bright); border-color: var(--text-bright); }
 
 
 .username-banned { color: var(--red); font-weight: bold; }
