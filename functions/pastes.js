@@ -131,6 +131,7 @@ function pageShell(title, nav, body) {
     '<aside class="ad-sidebar right" id="adRight"><div class="ad-slot" id="adRight1" data-position="right1"></div><div class="ad-slot" id="adRight2" data-position="right2"></div></aside>' +
     '</div>' +
     '<footer class="footer"><p>Fedwiki Forum &middot; <a href="/tos">Terms of Service</a></p></footer>' +
+    '<script>document.addEventListener("contextmenu",e=>e.preventDefault())</script>' +
     '</body></html>'
   );
 }
