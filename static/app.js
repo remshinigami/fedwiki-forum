@@ -196,6 +196,9 @@
     { re: /^\/upgrade$/, handler: renderUpgrade },
     { re: /^\/tos$/, handler: renderTos },
     { re: /^\/admin$/, handler: renderAdmin },
+    { re: /^\/forum$/, handler: renderForumIndex },
+    { re: /^\/forum\/([a-z]+)$/, handler: renderForumCategory },
+    { re: /^\/forum\/([a-z]+)\/(\d+)$/, handler: renderForumPost },
   ];
 
   function navigate(path, replace) {
@@ -1117,6 +1120,153 @@
       '<hr class="hr">' +
       '<p class="small">&copy; 2026 Fedwiki. All rights reserved.</p>'
     );
+  }
+
+  // ------------------------------------------------------------ forum
+
+  function renderForumIndex() {
+    api('/forum/posts?list=categories').then(function (data) {
+      var cats = data.ok && data.categories ? data.categories : [];
+      var CATEGORY_LABELS = { gaming: 'Gaming', breach: 'Breach', stealer: 'Stealer' };
+      var CATEGORY_DESC = {
+        gaming: 'Game releases, cracks, mods, and gaming discussion.',
+        breach: 'Data breaches, leaks, and credential dumps.',
+        stealer: 'Stealer logs, configs, and malware discussion.',
+      };
+      var rows = cats.map(function (c) {
+        return (
+          '<tr>' +
+          '<td class="cat-name"><a href="/forum/' + esc(c.category) + '" data-link style="font-weight:bold;color:var(--link);">' + esc(CATEGORY_LABELS[c.category]) + '</a></td>' +
+          '<td class="cat-desc">' + esc(CATEGORY_DESC[c.category]) + '</td>' +
+          '<td class="cat-count">' + (c.count || 0) + ' posts</td>' +
+          '</tr>'
+        );
+      }).join('');
+      view.innerHTML = panel(
+        'Forum',
+        '<p class="small">Forum categories. Click a category to browse posts. Logged-in users can create new posts.</p>' +
+        '<table class="raw"><thead><tr><th class="cat-name">Category</th><th>Description</th><th class="cat-count">Posts</th></tr></thead><tbody>' +
+        (rows || '<tr class="empty-row"><td colspan="3">No categories found.</td></tr>') +
+        '</tbody></table>'
+      );
+    });
+  }
+
+  function renderForumCategory(m) {
+    var category = m[1];
+    var VALID_CATEGORIES = ['gaming', 'breach', 'stealer'];
+    if (!VALID_CATEGORIES.includes(category)) {
+      renderNotFound();
+      return;
+    }
+    var CATEGORY_LABELS = { gaming: 'Gaming', breach: 'Breach', stealer: 'Stealer' };
+    var label = CATEGORY_LABELS[category];
+    api('/forum/posts?category=' + encodeURIComponent(category)).then(function (data) {
+      var posts = data.ok && data.posts ? data.posts : [];
+      var pag = data && data.pagination ? data.pagination : { page: 1, perPage: 25, total: 0, totalPages: 1 };
+      var rows = posts.map(function (p) {
+        return (
+          '<tr>' +
+          '<td><a href="/forum/' + esc(category) + '/' + p.id + '" data-link class="paste-title">' + esc(p.title) + '</a></td>' +
+          '<td class="author">' + userNameCell(p.author, null, null) + '</td>' +
+          '<td class="date">' + fmtDate(p.created_at) + '</td>' +
+          '<td class="num">0</td>' +
+          '</tr>'
+        );
+      }).join('');
+      var newPostForm = '';
+      if (state.user) {
+        newPostForm =
+          '<div class="panel" style="margin-bottom:14px">' +
+          '<div class="panel-head">New Post in ' + esc(label) + '</div>' +
+          '<div class="panel-body">' +
+          '<form id="forumPostForm" class="form-narrow">' +
+          '<input type="hidden" name="category" value="' + esc(category) + '">' +
+          '<div class="form-row"><label>Title</label><input type="text" name="title" required maxlength="200" placeholder="Your post title (emojis allowed)"></div>' +
+          '<div class="form-row"><label>Description</label><textarea name="description" required minlength="10" placeholder="Describe what you are sharing..."></textarea></div>' +
+          '<div class="form-row"><label>Link (gofile, mega, etc.)</label><input type="url" name="link" required placeholder="https://gofile.io/d/... or https://mega.nz/..."></div>' +
+          '<div class="btn-row"><button class="btn btn-green" type="submit">Create Post</button></div>' +
+          '</form>' +
+          '</div></div>';
+      } else {
+        newPostForm = '<p class="small" style="margin-bottom:10px"><a href="/login" data-link>Log in</a> to create a post.</p>';
+      }
+      view.innerHTML = panel(
+        'Forum / ' + esc(label),
+        newPostForm +
+        '<table class="raw"><thead><tr><th>Title</th><th class="author">Author</th><th class="date">Date</th><th class="num">Replies</th></tr></thead><tbody>' +
+        (rows || '<tr class="empty-row"><td colspan="4">No posts in this category yet.</td></tr>') +
+        '</tbody></table>' +
+        renderPagination(pag, 'forum-' + category)
+      );
+      wirePagination('forum-' + category);
+      var form = document.getElementById('forumPostForm');
+      if (form) {
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var fd = new FormData(form);
+          var body = {};
+          fd.forEach(function (v, k) { body[k] = v; });
+          api('/forum/posts', { method: 'POST', body: body }).then(function (r) {
+            if (r.ok) {
+              renderForumCategory(m);
+            } else {
+              alert(r.error || 'Failed to create post');
+            }
+          });
+        });
+      }
+    });
+  }
+
+  function renderForumPost(m) {
+    var category = m[1];
+    var id = Number(m[2]);
+    if (!id) { renderNotFound(); return; }
+    var VALID_CATEGORIES = ['gaming', 'breach', 'stealer'];
+    if (!VALID_CATEGORIES.includes(category)) { renderNotFound(); return; }
+    var CATEGORY_LABELS = { gaming: 'Gaming', breach: 'Breach', stealer: 'Stealer' };
+    var label = CATEGORY_LABELS[category];
+    api('/forum/posts/' + id).then(function (data) {
+      if (!data.ok || !data.post) { renderNotFound(); return; }
+      var post = data.post;
+      var comments = data.comments || [];
+      var canSeeLink = post.can_see_link;
+      var linkHtml = canSeeLink
+        ? '<div class="msg msg-ok" style="margin-top:14px;padding:12px"><strong>Unlocked Link:</strong><br><a href="' + esc(post.link) + '" target="_blank" rel="noopener" style="color:var(--link);word-break:break-all">' + esc(post.link) + '</a></div>'
+        : '<div class="msg msg-warn" style="margin-top:14px;padding:12px"><strong>Reply to this post, to unlock access.</strong></div>';
+      var commentsHtml = comments.map(function (c) {
+        return '<div class="comment"><div class="comment-head">' + userNameCell(c.author, null, null) + ' &middot; ' + fmtDate(c.created_at) + '</div><div class="comment-body">' + esc(c.content) + '</div></div>';
+      }).join('');
+      var commentForm = state.user
+        ? '<form id="forumCommentForm" method="post" style="margin-top:14px"><input type="hidden" name="post_id" value="' + id + '"><textarea name="content" placeholder="Write a comment to unlock the link..." required style="min-height:80px"></textarea><div style="margin-top:8px"><button class="btn btn-green" type="submit">Post Comment</button></div></form>'
+        : '<p class="small" style="margin-top:14px"><a href="/login" data-link>Log in</a> to comment and unlock the link.</p>';
+      view.innerHTML = panel(
+        esc(post.title),
+        '<div class="paste-meta-line"><a href="/forum/' + esc(category) + '" data-link>« ' + esc(label) + '</a> &middot; <strong>' + esc(post.title) + '</strong> &middot; by ' + userNameCell(post.author, null, null) + ' &middot; ' + fmtDate(post.created_at) + '</div>' +
+        '<div class="paste-body" style="margin-top:10px">' + esc(post.description) + '</div>' +
+        linkHtml +
+        '<h3 style="margin:18px 0 8px">Comments (' + comments.length + ')</h3>' +
+        (commentsHtml || '<p class="small">No comments yet. Be the first to reply!</p>') +
+        commentForm
+      );
+      var form = document.getElementById('forumCommentForm');
+      if (form) {
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var fd = new FormData(form);
+          var body = {};
+          fd.forEach(function (v, k) { body[k] = v; });
+          api('/forum/comments', { method: 'POST', body: body }).then(function (r) {
+            if (r.ok) {
+              renderForumPost(m);
+            } else {
+              alert(r.error || 'Comment failed');
+            }
+          });
+        });
+      }
+    });
   }
 
   // ------------------------------------------------------------ admin

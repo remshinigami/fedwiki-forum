@@ -572,6 +572,77 @@ export async function onRequest(context) {
       });
     }
 
+    // ---- forum posts GET ----
+    if (path === '/forum/posts' && method === 'GET') {
+      const url = new URL(request.url);
+      const list = url.searchParams.get('list');
+      const category = url.searchParams.get('category');
+      const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10));
+      const PAGE_SIZE = 25;
+      const offset = (page - 1) * PAGE_SIZE;
+
+      if (list === 'categories') {
+        const CATEGORIES = ['gaming', 'breach', 'stealer'];
+        const cats = [];
+        for (const cat of CATEGORIES) {
+          const { results } = await env.DB.prepare(
+            'SELECT COUNT(*) as c FROM forum_posts WHERE category = ?'
+          ).bind(cat).all();
+          cats.push({ category: cat, count: results?.[0]?.c || 0 });
+        }
+        return json({ ok: true, categories: cats });
+      }
+
+      if (category) {
+        const { results: posts } = await env.DB.prepare(
+          'SELECT * FROM forum_posts WHERE category = ? ORDER BY created_at DESC LIMIT ? OFFSET ?'
+        ).bind(category, PAGE_SIZE, offset).all();
+
+        const { results: countRes } = await env.DB.prepare(
+          'SELECT COUNT(*) as c FROM forum_posts WHERE category = ?'
+        ).bind(category).first();
+        const totalPosts = countRes?.c || 0;
+        const totalPages = Math.ceil(totalPosts / PAGE_SIZE);
+
+        return json({ ok: true, posts, pagination: { page, perPage: PAGE_SIZE, total: totalPosts, totalPages } });
+      }
+
+      return err('Missing category parameter');
+    }
+
+    // ---- forum post detail GET ----
+    const forumPostMatch = path.match(/^\/forum\/posts\/(\d+)$/);
+    if (forumPostMatch && method === 'GET') {
+      const id = Number(forumPostMatch[1]);
+      const viewer = await currentUser(env, request);
+
+      const post = await env.DB.prepare('SELECT * FROM forum_posts WHERE id = ?').bind(id).first();
+      if (!post) return err('Post not found', 404);
+
+      const isAuthor = viewer && viewer.username === post.author;
+      const isAdmin = viewer && viewer.role === 'admin';
+
+      let hasCommented = false;
+      if (viewer) {
+        const { results } = await env.DB.prepare(
+          'SELECT 1 FROM forum_comments WHERE post_id = ? AND author = ? LIMIT 1'
+        ).bind(id, viewer.username).all();
+        hasCommented = !!(results && results.length);
+      }
+
+      const canSeeLink = isAuthor || isAdmin || hasCommented;
+
+      const { results: comments } = await env.DB.prepare(
+        'SELECT * FROM forum_comments WHERE post_id = ? ORDER BY created_at ASC'
+      ).bind(id).all();
+
+      return json({
+        ok: true,
+        post: { ...post, can_see_link: canSeeLink, link: canSeeLink ? post.link : null },
+        comments: comments || [],
+      });
+    }
+
     // ---- forum posts ----
     if (path === '/forum/posts' && method === 'POST') {
       const auth = await requireUser(env, request);
