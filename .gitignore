@@ -1,0 +1,7 @@
+# Local Cloudflare dev state (not part of the repo)
+.wrangler/
+
+# SQLite local state
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

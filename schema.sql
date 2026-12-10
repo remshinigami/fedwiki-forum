@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS pastes (
   views         INTEGER NOT NULL DEFAULT 0,
   comment_count INTEGER NOT NULL DEFAULT 0,
   is_private    INTEGER NOT NULL DEFAULT 0,
+  is_encrypted  INTEGER NOT NULL DEFAULT 0,
   one_time      INTEGER NOT NULL DEFAULT 0,
   consumed      INTEGER NOT NULL DEFAULT 0,
   pinned        INTEGER NOT NULL DEFAULT 0,

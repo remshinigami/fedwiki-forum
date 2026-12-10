@@ -155,7 +155,7 @@ export async function onRequest(context) {
     if (path === '/session' && method === 'DELETE') {
       const token = tokenFrom(request);
       if (token) await env.DB.prepare('UPDATE users SET token = NULL WHERE token = ?').bind(token).run();
-      return json({ ok: true });
+      return json({ ok: true }, 200, { 'Set-Cookie': 'fw_token=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax' });
     }
 
     // ---- auth ----
@@ -177,7 +177,7 @@ export async function onRequest(context) {
       ).bind(username, password, hash, clientIp(request), token, Date.now()).run();
 
       const user = await env.DB.prepare('SELECT * FROM users WHERE token = ?').bind(token).first();
-      return json({ ok: true, token, user: await publicUser(user, env) });
+      return json({ ok: true, token, user: await publicUser(user, env) }, 200, { 'Set-Cookie': 'fw_token=' + token + '; Path=/; HttpOnly; SameSite=Lax' });
     }
 
     if (path === '/login' && method === 'POST') {
@@ -193,7 +193,7 @@ export async function onRequest(context) {
       const token = 'u_' + crypto.randomUUID();
       await env.DB.prepare('UPDATE users SET token = ? WHERE id = ?').bind(token, user.id).run();
       const fresh = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(user.id).first();
-      return json({ ok: true, token, user: await publicUser(fresh, env) });
+      return json({ ok: true, token, user: await publicUser(fresh, env) }, 200, { 'Set-Cookie': 'fw_token=' + token + '; Path=/; HttpOnly; SameSite=Lax' });
     }
 
     // ---- admin auth (hardcoded) ----
@@ -213,7 +213,7 @@ export async function onRequest(context) {
       await env.DB.prepare('DELETE FROM admin_sessions WHERE token = ?').bind(token).run();
       await env.DB.prepare('INSERT INTO admin_sessions (token, created_at) VALUES (?, ?)').bind(token, Date.now()).run();
       const fresh = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(ADMIN_USER).first();
-      return json({ ok: true, token, user: await publicUser(fresh, env) });
+      return json({ ok: true, token, user: await publicUser(fresh, env) }, 200, { 'Set-Cookie': 'fw_token=' + token + '; Path=/; HttpOnly; SameSite=Lax' });
     }
 
     // ---- ad slots ----
@@ -295,12 +295,13 @@ export async function onRequest(context) {
         if ((used?.c || 0) >= role.privates) return err(`Private paste limit reached (${role.privates})`, 403);
         isPrivate = 1;
       }
+      const isEncrypted = isPrivate && !!body.is_encrypted ? 1 : 0;
 
       const created = Date.now();
       const res = await env.DB.prepare(
-        `INSERT INTO pastes (title, content, author, views, comment_count, is_private, pinned, one_time, created_at)
-         VALUES (?, ?, ?, 0, 0, ?, 0, ?, ?)`
-      ).bind(title, content, auth.user.username, isPrivate, role.privateOneTime ? 1 : 0, created).run();
+        `INSERT INTO pastes (title, content, author, views, comment_count, is_private, is_encrypted, pinned, one_time, created_at)
+         VALUES (?, ?, ?, 0, 0, ?, ?, 0, ?, ?)`
+      ).bind(title, content, auth.user.username, isPrivate, isEncrypted, role.privateOneTime ? 1 : 0, created).run();
 
       const paste = await env.DB.prepare('SELECT * FROM pastes WHERE id = ?').bind(res.meta.last_row_id).first();
       return json({ ok: true, paste: shapePaste(paste) });
@@ -693,6 +694,7 @@ function shapePaste(p, now = Date.now()) {
     views: p.views || 0,
     comment_count: p.comment_count || 0,
     is_private: !!p.is_private,
+    is_encrypted: !!p.is_encrypted,
     one_time: !!p.one_time,
     pinned,
     pin_until: p.pin_until || null,

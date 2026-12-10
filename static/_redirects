@@ -1,15 +1,10 @@
 # Fedwiki Forum - Cloudflare Pages routing
 # Static assets are served from the published output directory as-is.
-# The SPA routes below are rewritten to the app shell; /api/* is handled by
-# the Pages Function at functions/api/[[path]].js and is never rewritten.
+# Read routes (/pastes, /paste/:id, /users, /user/:name, /upgrade, /admin)
+# are now handled by server-rendered Pages Functions (functions/*.js).
+# The SPA shell only handles interactive routes: login, register, upload.
+# /tos is served as the static file static/tos.html.
 
 /login      /           200
 /register   /           200
-/pastes     /           200
-/users      /           200
 /upload     /           200
-/upgrade    /           200
-/admin      /           200
-/tos        /           200
-/paste/*    /           200
-/user/*     /           200

@@ -507,6 +507,25 @@
         return;
       }
       var p = data.paste;
+      // Client-side ChaCha20 decryption for encrypted private pastes.
+      // The key lives only in this browser's localStorage; the server never sees it.
+      if (p.is_encrypted && window.FedCrypto) {
+        try {
+          var stored = localStorage.getItem('fw_paste_key_' + p.id);
+          if (stored) {
+            var k = JSON.parse(stored);
+            var key = new Uint8Array(k.key);
+            var nonce = new Uint8Array(k.nonce);
+            var dec = window.FedCrypto.decryptString(key, p.content);
+            if (dec !== null) p.content = dec;
+            else p.content = '[Encrypted paste: could not decrypt (key mismatch).]';
+          } else {
+            p.content = '[Encrypted paste: encryption key not found in this browser.]';
+          }
+        } catch (e) {
+          p.content = '[Encrypted paste: decryption unavailable.]';
+        }
+      }
       var comments = (data.comments || [])
         .map(function (c) {
           return (
@@ -643,8 +662,27 @@
         box.innerHTML = msg('error', 'Title and content are both required.');
         return;
       }
-      api('/pastes', { method: 'POST', body: { title: title, content: content, is_private: isPrivate } }).then(function (r) {
+
+      var sendContent = content;
+      var isEncrypted = false;
+      var encKey = null;
+      var encNonce = null;
+      if (isPrivate && window.FedCrypto) {
+        isEncrypted = true;
+        encKey = new Uint8Array(32);
+        encNonce = new Uint8Array(12);
+        window.crypto.getRandomValues(encKey);
+        window.crypto.getRandomValues(encNonce);
+        sendContent = window.FedCrypto.encryptString(encKey, encNonce, content);
+      }
+
+      api('/pastes', { method: 'POST', body: { title: title, content: sendContent, is_private: isPrivate, is_encrypted: isEncrypted } }).then(function (r) {
         if (r.ok) {
+          if (isEncrypted && r.paste && r.paste.id) {
+            try {
+              localStorage.setItem('fw_paste_key_' + r.paste.id, JSON.stringify({ key: Array.from(encKey), nonce: Array.from(encNonce) }));
+            } catch (e) {}
+          }
           navigate('/paste/' + r.paste.id);
         } else {
           box.innerHTML = msg('error', r.error || 'Publishing failed.');
@@ -1086,34 +1124,9 @@
   function renderAdmin() {
     if (!state.adminAuthed && !(state.user && state.user.role === 'admin')) {
       view.innerHTML = panel(
-        'Admin Panel',
-        '<div id="adminMsg"></div>' +
-          '<div class="form-narrow">' +
-          '<div class="form-row"><label for="aUser">Admin username</label><input type="text" id="aUser" value="Bluten"></div>' +
-          '<div class="form-row"><label for="aPass">Admin password</label><input type="password" id="aPass"></div>' +
-          '<div class="btn-row"><button class="btn" id="adminLoginBtn">Access panel</button></div>' +
-          '</div>'
+        'Error',
+        '<p>The page you requested does not exist.</p><p><a href="/" data-link class="btn">Back to home</a></p>'
       );
-
-      document.getElementById('adminLoginBtn').addEventListener('click', function () {
-        var box = document.getElementById('adminMsg');
-        api('/admin/login', {
-          method: 'POST',
-          body: {
-            username: document.getElementById('aUser').value,
-            password: document.getElementById('aPass').value,
-          },
-        }).then(function (r) {
-          if (r.ok) {
-            state.adminToken = r.token;
-            state.adminAuthed = true;
-            renderAccount();
-            renderAdmin();
-          } else {
-            box.innerHTML = msg('error', r.error || 'Invalid admin credentials.');
-          }
-        });
-      });
       return;
     }
 
@@ -1130,28 +1143,28 @@
           '<div id="adminBody"><p class="small">Loading...</p></div>'
       );
 
-      var tabs = document.querySelectorAll('.admin-tab');
-      for (var i = 0; i < tabs.length; i++) {
-        tabs[i].addEventListener('click', function () {
-          var t = this.getAttribute('data-tab');
-          if (t === 'logout') {
-            state.adminAuthed = false;
-            state.adminToken = null;
-            renderAccount();
-            renderAdmin();
-            return;
-          }
-          for (var j = 0; j < tabs.length; j++) tabs[j].classList.remove('active');
-          this.classList.add('active');
-          if (t === 'users') loadAdminUsers();
-          else if (t === 'roles') loadAdminRoles();
-          else if (t === 'pastes') loadAdminPastes();
-          else if (t === 'ads') loadAdminAds();
-        });
-      }
-
-      loadAdminUsers();
+    var tabs = document.querySelectorAll('.admin-tab');
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].addEventListener('click', function () {
+        var t = this.getAttribute('data-tab');
+        if (t === 'logout') {
+          state.adminAuthed = false;
+          state.adminToken = null;
+          renderAccount();
+          renderAdmin();
+          return;
+        }
+        for (var j = 0; j < tabs.length; j++) tabs[j].classList.remove('active');
+        this.classList.add('active');
+        if (t === 'users') loadAdminUsers();
+        else if (t === 'roles') loadAdminRoles();
+        else if (t === 'pastes') loadAdminPastes();
+        else if (t === 'ads') loadAdminAds();
+      });
     }
+
+    loadAdminUsers();
+  }
 
   function loadAdminUsers() {
     var body = document.getElementById('adminBody');
