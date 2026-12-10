@@ -2,7 +2,8 @@
 // Reads paste + comments directly from D1; renders full HTML (no client fetch).
 export async function onRequest(context) {
   const { request, env } = context;
-  const seg = request.url.pathname.split('/');
+  const url = new URL(request.url);
+  const seg = url.pathname.split('/');
   const id = Number(seg[seg.length - 1]);
   if (!id) return new Response('Not found', { status: 404 });
 

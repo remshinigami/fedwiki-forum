@@ -1,7 +1,8 @@
 // Fedwiki Forum - Server-side rendered user profile (GET /user/:name)
 export async function onRequest(context) {
   const { request, env } = context;
-  const seg = request.url.pathname.split('/');
+  const url = new URL(request.url);
+  const seg = url.pathname.split('/');
   const username = decodeURIComponent(seg[seg.length - 1] || '');
   if (!username) return new Response('Not found', { status: 404 });
 
