@@ -761,6 +761,26 @@ export async function onRequest(context) {
         return json({ ok: true, pastes: results.map(shapePaste) });
       }
 
+      // Admin forum posts
+      if (path === '/admin/forum-posts' && method === 'GET') {
+        const { results } = await env.DB.prepare(
+          `SELECT fp.id, fp.category, fp.title, fp.author, fp.created_at,
+                  u.role AS author_role, u.banned AS author_banned,
+                  (SELECT COUNT(*) FROM forum_comments fc WHERE fc.post_id = fp.id) AS comment_count
+           FROM forum_posts fp LEFT JOIN users u ON u.username = fp.author
+           ORDER BY fp.created_at DESC LIMIT 300`
+        ).all();
+        return json({ ok: true, posts: results });
+      }
+
+      const adminForumPostMatch = path.match(/^\/admin\/forum-posts\/(\d+)\/delete$/);
+      if (adminForumPostMatch && method === 'POST') {
+        const id = Number(adminForumPostMatch[1]);
+        await env.DB.prepare('DELETE FROM forum_comments WHERE post_id = ?').bind(id).run();
+        await env.DB.prepare('DELETE FROM forum_posts WHERE id = ?').bind(id).run();
+        return json({ ok: true });
+      }
+
       const adminPasteMatch = path.match(/^\/admin\/pastes\/(\d+)\/(delete|pin)$/);
       if (adminPasteMatch && method === 'POST') {
         const id = Number(adminPasteMatch[1]);

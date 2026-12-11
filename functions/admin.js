@@ -15,6 +15,13 @@ export async function onRequest(context) {
   const { results: pastes } = await env.DB.prepare(
     `SELECT p.id, p.title, p.author, p.is_private, p.pinned, p.created_at FROM pastes p ORDER BY p.created_at DESC LIMIT 200`
   ).all();
+  const { results: forumPosts } = await env.DB.prepare(
+    `SELECT fp.id, fp.category, fp.title, fp.author, fp.created_at,
+            u.role AS author_role, u.banned AS author_banned,
+            (SELECT COUNT(*) FROM forum_comments fc WHERE fc.post_id = fp.id) AS comment_count
+     FROM forum_posts fp LEFT JOIN users u ON u.username = fp.author
+     ORDER BY fp.created_at DESC LIMIT 200`
+  ).all();
   const { results: ads } = await env.DB.prepare('SELECT position, image_data, link_url FROM ad_slots ORDER BY position').all();
   const adByPos = { left1: null, left2: null, right1: null, right2: null };
   for (const a of ads || []) adByPos[a.position] = a;
@@ -49,6 +56,19 @@ export async function onRequest(context) {
     '</td></tr>'
   )).join('');
 
+  const forumPostRows = (forumPosts || []).map(p => (
+    '<tr>' +
+    '<td class="num">'+p.id+'</td>' +
+    '<td>'+escHtml(p.category)+'</td>' +
+    '<td><a href="/forum/'+p.category+'/'+p.id+'">'+escHtml(p.title)+'</a></td>' +
+    '<td class="author">'+userNameCell(p.author, p.author_role, p.author_banned)+'</td>' +
+    '<td class="date">'+fmtDate(p.created_at)+'</td>' +
+    '<td class="num">'+(p.comment_count||0)+'</td>' +
+    '<td class="actions">' +
+    '<form method="post" action="/api/admin/forum-posts/'+p.id+'/delete" style="display:inline" onsubmit="return confirm(\'Delete this forum post?\')"><button class="btn btn-red" style="padding:2px 8px;font-size:10px">Delete</button></form>' +
+    '</td></tr>'
+  )).join('');
+
   const adRows = ['left1','left2','right1','right2'].map(pos => {
     const a = adByPos[pos];
     const image = a && a.image_data ? (a.image_data.indexOf('media:')===0 ? '/api/media/'+a.image_data.slice(6) : a.image_data) : '';
@@ -76,6 +96,10 @@ export async function onRequest(context) {
     '<h3 style="margin:18px 0 6px">Pastes</h3>' +
     '<table class="raw"><thead><tr><th class="num">ID</th><th>Title</th><th>Author</th><th>Type</th><th>State</th><th>Actions</th></tr></thead><tbody>' +
     (pasteRows || '<tr class="empty-row"><td colspan="6">No pastes.</td></tr>') +
+    '</tbody></table>' +
+    '<h3 style="margin:18px 0 6px">Forum Posts</h3>' +
+    '<table class="raw"><thead><tr><th class="num">ID</th><th>Category</th><th>Title</th><th>Author</th><th>Date</th><th class="num">Replies</th><th>Actions</th></tr></thead><tbody>' +
+    (forumPostRows || '<tr class="empty-row"><td colspan="7">No forum posts.</td></tr>') +
     '</tbody></table>' +
     '<h3 style="margin:18px 0 6px">Ad slots</h3>' +
     adRows +
