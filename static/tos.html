@@ -13,21 +13,20 @@
   <aside class="sidebar" id="sidebar" aria-label="Sidebar">
     <a href="/" class="side-logo"><img src="/logo.png" alt="Fedwiki Forum"></a>
     <nav class="side-nav">
-      <a href="/" class="side-link">Home</a>
-      <a href="/pastes" class="side-link">Pastes</a>
-      <a href="/forum" class="side-link">Forum</a>
-        <a href="/services" class="side-link">Services</a>
-      <a href="/users" class="side-link">Users</a>
-      <a href="/upgrade" class="side-link">Upgrades</a>
-      <a href="#" id="chatToggleBtn" class="side-link">Live Chat</a>
-      <a href="/tos" class="side-link active">Terms</a>
+      <a href="/" class="side-link"><span class="ico"><img src="/icons/home.png" alt=""></span>Home</a>
+      <a href="/pastes" class="side-link"><span class="ico"><img src="/icons/pastes.png" alt=""></span>Pastes</a>
+      <a href="/forum" class="side-link"><span class="ico"><img src="/icons/forum.png" alt=""></span>Forum</a>
+        <a href="/services" class="side-link"><span class="ico"><img src="/icons/services.png" alt=""></span>Services</a>
+      <a href="/users" class="side-link"><span class="ico"><img src="/icons/users.png" alt=""></span>Users</a>
+      <a href="/upgrade" class="side-link"><span class="ico"><img src="/icons/upgrades.png" alt=""></span>Upgrades</a>
+      <a href="#" id="chatToggleBtn" class="side-link"><span class="ico"><img src="/icons/livechat.png" alt=""></span>Live Chat</a>
+      <a href="/tos" class="side-link active"><span class="ico"><img src="/icons/terms.png" alt=""></span>Terms</a>
     </nav>
     <div class="server-mini">
       <div class="server-status"><div class="status-dot"></div><span>Server Online</span></div>
       <div class="widget-meta" id="serverUptime">Loading…</div>
     </div>
     <div class="side-spacer"></div>
-    <div id="sidebarChat" aria-label="Global live chat"></div>
     <div class="side-profile" id="sidebarProfile"></div>
   </aside>
 
@@ -89,6 +88,8 @@
   </div>
 </div>
 
+<div id="chatPopup" aria-label="Global live chat popup"><div id="chatPopupBody"></div></div>
+<button type="button" id="chatFab" aria-label="Open live chat"><img src="/icons/livechat.png" alt=""></button>
 <script src="/chrome.js"></script>
 <script>document.addEventListener('contextmenu',e=>e.preventDefault());</script>
 </body>

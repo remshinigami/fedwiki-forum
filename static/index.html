@@ -15,16 +15,16 @@
     <a href="/" data-link class="side-logo"><img src="/logo.png" alt="Fedwiki Forum"></a>
 
     <nav class="side-nav">
-      <a href="/" data-link data-nav="/" class="side-link">Home</a>
-      <a href="/pastes" data-link data-nav="/pastes" class="side-link">Pastes</a>
-      <a href="/forum" data-link data-nav="/forum" class="side-link">Forum</a>
-      <a href="/services" data-link data-nav="/services" class="side-link">Services</a>
-      <a href="/users" data-link data-nav="/users" class="side-link">Users</a>
-      <a href="/upgrade" data-link data-nav="/upgrade" class="side-link">Upgrades</a>
-      <a href="#" id="navProfile" data-link class="side-link" style="display:none">Profile</a>
-      <a href="/admin" data-link data-nav="/admin" class="side-link admin-link">Admin</a>
-      <a href="#" id="chatToggleBtn" class="side-link">Live Chat</a>
-      <a href="/tos" data-link data-nav="/tos" class="side-link">Terms</a>
+      <a href="/" data-link data-nav="/" class="side-link"><span class="ico"><img src="/icons/home.png" alt=""></span>Home</a>
+      <a href="/pastes" data-link data-nav="/pastes" class="side-link"><span class="ico"><img src="/icons/pastes.png" alt=""></span>Pastes</a>
+      <a href="/forum" data-link data-nav="/forum" class="side-link"><span class="ico"><img src="/icons/forum.png" alt=""></span>Forum</a>
+      <a href="/services" data-link data-nav="/services" class="side-link"><span class="ico"><img src="/icons/services.png" alt=""></span>Services</a>
+      <a href="/users" data-link data-nav="/users" class="side-link"><span class="ico"><img src="/icons/users.png" alt=""></span>Users</a>
+      <a href="/upgrade" data-link data-nav="/upgrade" class="side-link"><span class="ico"><img src="/icons/upgrades.png" alt=""></span>Upgrades</a>
+      <a href="#" id="navProfile" data-link class="side-link" style="display:none"><span class="ico"><img src="/icons/profile.png" alt=""></span>Profile</a>
+      <a href="/admin" data-link data-nav="/admin" class="side-link admin-link"><span class="ico"><img src="/icons/admin.png" alt=""></span>Admin</a>
+      <a href="#" id="chatToggleBtn" class="side-link"><span class="ico"><img src="/icons/livechat.png" alt=""></span>Live Chat</a>
+      <a href="/tos" data-link data-nav="/tos" class="side-link"><span class="ico"><img src="/icons/terms.png" alt=""></span>Terms</a>
     </nav>
 
     <div class="server-mini">
@@ -36,8 +36,6 @@
     </div>
 
     <div class="side-spacer"></div>
-
-    <div id="sidebarChat" aria-label="Global live chat"></div>
 
     <div class="side-profile" id="sidebarProfile"></div>
   </aside>
@@ -64,6 +62,8 @@
   </div>
 </div>
 
+<div id="chatPopup" aria-label="Global live chat popup"><div id="chatPopupBody"></div></div>
+<button type="button" id="chatFab" aria-label="Open live chat"><img src="/icons/livechat.png" alt=""></button>
 <script src="/crypto.js"></script>
 <script src="/chrome.js"></script>
 <script src="/app.js"></script>

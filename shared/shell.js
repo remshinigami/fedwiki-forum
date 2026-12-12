@@ -42,7 +42,19 @@ function roleTag(role) {
 }
 
 function sideLink(href, ico, label, extra) {
-  return '<a href="' + href + '" class="side-link"' + (extra || '') + '>' + label + '</a>';
+  const icon = ico ? '<span class="ico"><img src="/icons/' + escHtml(ico) + '.png" alt=""></span>' : '';
+  return '<a href="' + href + '" class="side-link"' + (extra || '') + '>' + icon + escHtml(label) + '</a>';
+}
+
+function navIcon(name) {
+  return '<span class="ico"><img src="/icons/' + name + '.png" alt=""></span>';
+}
+
+export function chatPopupHtml() {
+  return (
+    '<div id="chatPopup" aria-label="Global live chat popup"><div id="chatPopupBody"></div></div>' +
+    '<button type="button" id="chatFab" aria-label="Open live chat"><img src="/icons/livechat.png" alt=""></button>'
+  );
 }
 
 // ------------------------------------------------------------ pixel-art nav icons
@@ -202,32 +214,31 @@ function profileWidget(user) {
 
 export function navBar(user) {
   const profileLink = user
-    ? '<a href="/profile" class="side-link">Profile</a>'
+    ? '<a href="/profile" class="side-link">' + navIcon('profile') + 'Profile</a>'
     : '';
   const adminLink = user && user.role === 'admin'
-    ? '<a href="/admin" class="side-link admin-link" style="display:flex">Admin</a>'
+    ? '<a href="/admin" class="side-link admin-link" style="display:flex">' + navIcon('admin') + 'Admin</a>'
     : '';
   return (
     '<aside class="sidebar" id="sidebar" aria-label="Sidebar">' +
     '<a href="/" class="side-logo"><img src="/logo.png" alt="Fedwiki Forum"></a>' +
     '<nav class="side-nav">' +
-    sideLink('/', pixelIcon('home'), 'Home') +
-    sideLink('/pastes', pixelIcon('pastes'), 'Pastes') +
-    sideLink('/forum', pixelIcon('forum'), 'Forum') +
-    sideLink('/services', pixelIcon('services'), 'Services') +
-    sideLink('/users', pixelIcon('users'), 'Users') +
-    sideLink('/upgrade', pixelIcon('upgrade'), 'Upgrades') +
+    sideLink('/', 'home', 'Home') +
+    sideLink('/pastes', 'pastes', 'Pastes') +
+    sideLink('/forum', 'forum', 'Forum') +
+    sideLink('/services', 'services', 'Services') +
+    sideLink('/users', 'users', 'Users') +
+    sideLink('/upgrade', 'upgrades', 'Upgrades') +
     profileLink +
     adminLink +
-    '<a href="#" id="chatToggleBtn" class="side-link">Live Chat</a>' + +
-    sideLink('/tos', pixelIcon('terms'), 'Terms') +
+    '<a href="#" id="chatToggleBtn" class="side-link">' + navIcon('livechat') + 'Live Chat</a>' + +
+    sideLink('/tos', 'terms', 'Terms') +
     '</nav>' +
     '<div class="server-mini">' +
     '<div class="server-status"><div class="status-dot"></div><span>Server Online</span></div>' +
     '<div class="widget-meta" id="serverUptime">Loading…</div>' +
     '</div>' +
     '<div class="side-spacer"></div>' +
-    '<div id="sidebarChat" aria-label="Global live chat"></div>' +
     '<div class="side-profile" id="sidebarProfile" data-rendered="server">' + profileWidget(user) + '</div>' +
     '</aside>'
   );
@@ -267,6 +278,7 @@ export function pageShell(title, nav, body, crumb) {
     '<a href="/tos">Terms of Service</a>.</p></footer>' +
     '</div></div>' +
     '</div>' +
+    chatPopupHtml() +
     '<script src="/chrome.js"></script>' +
     '<script>document.addEventListener("contextmenu",e=>e.preventDefault())</script>' +
     '</body></html>'

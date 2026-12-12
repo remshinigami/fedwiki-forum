@@ -364,10 +364,10 @@
     bc.innerHTML = renderBreadcrumb(location.pathname);
   }
 
-  // ------------------------------------------------------------ global live chat (sidebar dock)
+  // ------------------------------------------------------------ global live chat (popup)
 
   var chatState = {
-    enabled: true,
+    enabled: false,
     lastId: 0,
     blockStart: 0,
     polling: null,
@@ -375,14 +375,15 @@
 
   function chatShell() {
     if (document.getElementById('global-chat')) return;
-    var host = document.getElementById('sidebarChat');
+    var host = document.getElementById('chatPopupBody') || document.getElementById('sidebarChat');
     if (!host) return;
     var wrap = document.createElement('div');
     wrap.id = 'global-chat';
     wrap.innerHTML =
       '<div class="chat-head">' +
       '<span><span class="chat-dot">●</span> Global Live Chat</span>' +
-      '<span class="small">2h reset</span>' +
+      '<span style="display:inline-flex;align-items:center;gap:8px"><span class="small">2h reset</span>' +
+      '<button type="button" class="chat-close" id="chatCloseBtn" aria-label="Close chat">×</button></span>' +
       '</div>' +
       '<div class="chat-body" id="chatBody">' +
       '<div class="chat-empty" id="chatEmpty">No messages yet. Say something!</div>' +
@@ -456,26 +457,36 @@
     if (!chatState.polling) chatState.polling = setInterval(loadChatMessages, 3000);
   }
 
-  function toggleChat() {
+  function setChatOpen(open) {
+    var popup = document.getElementById('chatPopup');
     var chat = document.getElementById('global-chat');
-    if (!chat) return;
-    if (chatState.enabled) {
-      chat.style.display = 'none';
-      chatState.enabled = false;
-      if (chatState.polling) {
-        clearInterval(chatState.polling);
-        chatState.polling = null;
-      }
-    } else {
-      chat.style.display = 'flex';
+    if (!chat && !popup) return;
+    if (open) {
       chatState.enabled = true;
+      if (popup) popup.classList.add('open');
+      if (chat) chat.style.display = 'flex';
+      document.body.classList.add('chat-open');
       chatState.lastId = 0;
       var body = document.getElementById('chatBody');
       if (body) body.innerHTML = '';
       var empty = document.getElementById('chatEmpty');
       if (empty) empty.style.display = 'block';
       startChatPolling();
+      var input = document.getElementById('chatInput');
+      if (input) setTimeout(function () { input.focus(); }, 60);
+    } else {
+      chatState.enabled = false;
+      if (popup) popup.classList.remove('open');
+      document.body.classList.remove('chat-open');
+      if (chatState.polling) {
+        clearInterval(chatState.polling);
+        chatState.polling = null;
+      }
     }
+  }
+
+  function toggleChat() {
+    setChatOpen(!chatState.enabled);
   }
 
   function initChatSend() {
@@ -513,13 +524,20 @@
   }
 
   function initChatToggle() {
-    var btn = document.getElementById('chatToggleBtn');
-    if (!btn || btn.getAttribute('data-bound')) return;
-    btn.setAttribute('data-bound', '1');
-    btn.addEventListener('click', function (e) {
-      e.preventDefault();
-      toggleChat();
+    ['chatToggleBtn', 'chatFab'].forEach(function (id) {
+      var btn = document.getElementById(id);
+      if (!btn || btn.getAttribute('data-bound')) return;
+      btn.setAttribute('data-bound', '1');
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        toggleChat();
+      });
     });
+    var closeBtn = document.getElementById('chatCloseBtn');
+    if (closeBtn && !closeBtn.getAttribute('data-bound')) {
+      closeBtn.setAttribute('data-bound', '1');
+      closeBtn.addEventListener('click', function () { setChatOpen(false); });
+    }
   }
 
   // ------------------------------------------------------------ logout
@@ -549,7 +567,6 @@
     chatShell();
     initChatToggle();
     initChatSend();
-    startChatPolling();
     initLogout();
     // Server-rendered pages already have their profile widget; only fill
     // it from the session when the shell left it empty (SPA / static pages).
@@ -567,6 +584,7 @@
     renderBreadcrumb: renderBreadcrumb,
     renderBreadcrumbForLocation: renderBreadcrumbForLocation,
     toggleChat: toggleChat,
+    setChatOpen: setChatOpen,
     renderSidebarProfile: renderSidebarProfile,
     refreshSidebarProfile: refreshSidebarProfile,
     pointsToast: pointsToast,
