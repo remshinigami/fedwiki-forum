@@ -38,11 +38,133 @@ const ROLE_LABELS = { officer: 'Officer', fedded: 'Fedded', swatted: 'Swatted', 
 
 function roleTag(role) {
   if (!role || role === 'member') return '';
-  return ' <span class="role-tag role-' + escHtml(role) + '">[' + escHtml(ROLE_LABELS[role] || role) + ']</span>';
+  return ' <span class="role-tag role-' + escHtml(role) + '">' + escHtml(ROLE_LABELS[role] || role) + '</span>';
 }
 
 function sideLink(href, ico, label, extra) {
   return '<a href="' + href + '" class="side-link"' + (extra || '') + '><span class="ico">' + ico + '</span>' + label + '</a>';
+}
+
+// ------------------------------------------------------------ pixel-art nav icons
+// 16px string maps rendered as merged crisp SVG rects (fill=currentColor),
+// matching the pixel-art logo. Used by every nav link in the sidebar.
+
+const PIXEL_ICONS = {
+  home: [
+    '.......##.......',
+    '......####......',
+    '.....######.....',
+    '....########....',
+    '...##########...',
+    '..############..',
+    '.##############.',
+    '...##......##...',
+    '...##..##..##...',
+    '...##..##..##...',
+    '...##########...'
+  ],
+  pastes: [
+    '..############..',
+    '..#..........#..',
+    '..#.########.#..',
+    '..#..........#..',
+    '..#.########.#..',
+    '..#..........#..',
+    '..#.########.#..',
+    '..#..........#..',
+    '..############..'
+  ],
+  forum: [
+    '.##############.',
+    '.#............#.',
+    '.#..##..##..##.#.',
+    '.#............#.',
+    '.##############.',
+    '....###.........',
+    '.....##.........'
+  ],
+  users: [
+    '.....######.....',
+    '....########....',
+    '....########....',
+    '....########....',
+    '.....######.....',
+    '...##########...',
+    '..############..',
+    '.##############.',
+    '.##############.'
+  ],
+  upgrade: [
+    '.......##.......',
+    '......####......',
+    '.....######.....',
+    '....########....',
+    '...##########...',
+    '....########....',
+    '.....######.....',
+    '......####......',
+    '.......##.......'
+  ],
+  profile: [
+    '..############..',
+    '.##############.',
+    '.##############.',
+    '.##############.',
+    '..############..',
+    '...##########...',
+    '....########....',
+    '.....######.....',
+    '......####......'
+  ],
+  admin: [
+    '.......##.......',
+    '.......##.......',
+    '################',
+    '.##############.',
+    '..############..',
+    '...##########...',
+    '....########....',
+    '...###....###...',
+    '..###......###..'
+  ],
+  chat: [
+    '.##############.',
+    '.#............#.',
+    '.#..##..##..##.#.',
+    '.#............#.',
+    '.##############.',
+    '......######....',
+    '.......####.....'
+  ],
+  terms: [
+    '.#####....#####.',
+    '.######..######.',
+    '.##############.',
+    '.##############.',
+    '.##############.',
+    '..############..'
+  ]
+};
+
+function pixelIcon(name) {
+  const rows = PIXEL_ICONS[name] || [];
+  let w = 0;
+  rows.forEach((r) => { if (r.length > w) w = r.length; });
+  let rects = '';
+  rows.forEach((row, y) => {
+    let x = 0;
+    while (x < row.length) {
+      if (row.charAt(x) === '#') {
+        let x2 = x;
+        while (x2 < row.length && row.charAt(x2) === '#') x2++;
+        rects += '<rect x="' + x + '" y="' + y + '" width="' + (x2 - x) + '" height="1"/>';
+        x = x2;
+      } else {
+        x++;
+      }
+    }
+  });
+  return '<svg viewBox="0 0 ' + w + ' ' + rows.length + '" fill="currentColor" aria-hidden="true" focusable="false">' + rects + '</svg>';
 }
 
 function profileWidget(user) {
@@ -80,24 +202,24 @@ function profileWidget(user) {
 
 export function navBar(user) {
   const profileLink = user
-    ? '<a href="/user/' + encodeURIComponent(user.username) + '" class="side-link"><span class="ico">◉</span>Profile</a>'
+    ? '<a href="/user/' + encodeURIComponent(user.username) + '" class="side-link"><span class="ico">' + pixelIcon('profile') + '</span>Profile</a>'
     : '';
   const adminLink = user && user.role === 'admin'
-    ? '<a href="/admin" class="side-link admin-link" style="display:flex"><span class="ico">★</span>Admin</a>'
+    ? '<a href="/admin" class="side-link admin-link" style="display:flex"><span class="ico">' + pixelIcon('admin') + '</span>Admin</a>'
     : '';
   return (
     '<aside class="sidebar" id="sidebar" aria-label="Sidebar">' +
     '<a href="/" class="side-logo"><img src="/logo.png" alt="Fedwiki Forum"></a>' +
     '<nav class="side-nav">' +
-    sideLink('/', '⌂', 'Home') +
-    sideLink('/pastes', '▤', 'Pastes') +
-    sideLink('/forum', '▣', 'Forum') +
-    sideLink('/users', '♟', 'Users') +
-    sideLink('/upgrade', '◆', 'Upgrades') +
+    sideLink('/', pixelIcon('home'), 'Home') +
+    sideLink('/pastes', pixelIcon('pastes'), 'Pastes') +
+    sideLink('/forum', pixelIcon('forum'), 'Forum') +
+    sideLink('/users', pixelIcon('users'), 'Users') +
+    sideLink('/upgrade', pixelIcon('upgrade'), 'Upgrades') +
     profileLink +
     adminLink +
-    '<a href="#" id="chatToggleBtn" class="side-link"><span class="ico">◍</span>Live Chat</a>' +
-    sideLink('/tos', '§', 'Terms') +
+    '<a href="#" id="chatToggleBtn" class="side-link"><span class="ico">' + pixelIcon('chat') + '</span>Live Chat</a>' +
+    sideLink('/tos', pixelIcon('terms'), 'Terms') +
     '</nav>' +
     '<div class="server-mini">' +
     '<div class="server-status"><div class="status-dot"></div><span>Server Online</span></div>' +
@@ -110,7 +232,7 @@ export function navBar(user) {
   );
 }
 
-// ------------------------------------------------------------ ad banners (bottom of main)
+// ------------------------------------------------------------ ad banners (top of main)
 
 function adBanner(id, position) {
   return (
@@ -134,12 +256,12 @@ export function pageShell(title, nav, body, crumb) {
     '<div class="app">' +
     nav +
     '<div class="main" id="mainScroll"><div class="main-inner">' +
+    adBanner('adTop1', 'left1') +
+    adBanner('adTop2', 'right1') +
     '<div id="breadcrumbContainer">' + (crumb || '') + '</div>' +
     '<main id="view" class="content">' +
     '<div class="panel"><div class="panel-head">' + escHtml(title) + '</div><div class="panel-body">' + body + '</div></div>' +
     '</main>' +
-    adBanner('adBottom1', 'left1') +
-    adBanner('adBottom2', 'right1') +
     '<footer class="footer"><p>Fedwiki Forum &middot; All content posted here is subject to the ' +
     '<a href="/tos">Terms of Service</a>.</p></footer>' +
     '</div></div>' +

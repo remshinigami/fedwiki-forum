@@ -42,7 +42,7 @@ export async function onRequest(context) {
     }
     return (
       '<div class="tier ' + escHtml(key) + '" data-role="' + escHtml(key) + '">' +
-      '<h3><span class="role-tag role-' + escHtml(key) + '">[' + escHtml(r.label) + ']</span></h3>' +
+      '<h3><span class="role-tag role-' + escHtml(key) + '">' + escHtml(r.label) + '</span></h3>' +
       '<div class="price">' + cost + ' <span class="pts-unit">points</span></div>' +
       '<ul>' + perks.map(b => '<li>' + escHtml(b) + '</li>').join('') + '</ul>' +
       action +

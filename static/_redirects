@@ -8,3 +8,4 @@
 /login      /           200
 /register   /           200
 /upload     /           200
+/upgrades   /upgrade     200

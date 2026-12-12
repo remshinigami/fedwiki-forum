@@ -76,7 +76,7 @@
 
   function roleBadge(role) {
     if (!role || role === 'member') return '';
-    return ' <span class="role-tag role-' + esc(role) + '">' + esc('[' + (ROLE_LABELS[role] || role) + ']') + '</span>';
+    return ' <span class="role-tag role-' + esc(role) + '">' + esc(ROLE_LABELS[role] || role) + '</span>';
   }
 
   function avatarHtml(user) {
@@ -140,14 +140,14 @@
     }, 2600);
   }
 
-  // ------------------------------------------------------------ sponsor banners (bottom of main)
+  // ------------------------------------------------------------ sponsor banners (top of main)
 
   function renderAds() {
     api('/ads').then(function (data) {
       var ads = data && data.ok && data.ads ? data.ads : {};
       var slots = [
-        { el: 'adBottom1', pos: 'left1' },
-        { el: 'adBottom2', pos: 'right1' },
+        { el: 'adTop1', pos: 'left1' },
+        { el: 'adTop2', pos: 'right1' },
         { el: 'adLeft1', pos: 'left1' },
         { el: 'adLeft2', pos: 'left2' },
         { el: 'adRight1', pos: 'right1' },
@@ -374,7 +374,7 @@
     var roleBadgeHtml = '';
     if (m.role && m.role !== 'member') {
       roleBadgeHtml =
-        ' <span style="font-size:9px;opacity:.75;margin-left:6px">[' + esc(ROLE_LABELS[m.role] || m.role) + ']</span>';
+        ' <span style="font-size:9px;opacity:.75;margin-left:6px">' + esc(ROLE_LABELS[m.role] || m.role) + '</span>' ;
     }
     return (
       '<div class="chat-msg ' + roleClass + '">' +

@@ -69,7 +69,7 @@ function fmtDate(ms) {
 
 function roleBadge(role) {
   if (!role || role === 'member') return '';
-  const labels = { officer: '[Officer]', fedded: '[Fedded]', swatted: '[Swatted]', admin: '[Admin]' };
+  const labels = { officer: 'Officer', fedded: 'Fedded', swatted: 'Swatted', admin: 'Admin' };
   return ' <span class="role-tag role-' + escHtml(role) + '">' + escHtml(labels[role] || role) + '</span>';
 }
 

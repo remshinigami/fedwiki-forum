@@ -116,7 +116,7 @@
 
   function roleBadge(role) {
     if (!role || role === 'member') return '';
-    var labels = { officer: '[Officer]', fedded: '[Fedded]', swatted: '[Swatted]', admin: '[Admin]' };
+    var labels = { officer: 'Officer', fedded: 'Fedded', swatted: 'Swatted', admin: 'Admin' };
     return ' <span class="role-tag role-' + esc(role) + '">' + esc(labels[role] || role) + '</span>';
   }
 
@@ -171,7 +171,7 @@
     { re: /^\/user\/([^/]+)$/, handler: renderProfile },
     { re: /^\/login$/, handler: renderLogin },
     { re: /^\/register$/, handler: renderRegister },
-    { re: /^\/upgrade$/, handler: renderUpgrade },
+    { re: /^\/upgrades?$/, handler: renderUpgrade },
     { re: /^\/tos$/, handler: renderTos },
     { re: /^\/admin$/, handler: renderAdmin },
     { re: /^\/forum$/, handler: renderForumIndex },
@@ -851,7 +851,7 @@
             '<div class="profile-head">' +
             '<img class="profile-pfp" src="' + esc(profileImg(u.pfp)) + '" alt="Profile picture">' +
             '<div style="flex:1">' +
-            '<div class="profile-name">' + esc(u.username) + roleBadge(u.role) + (u.banned ? ' <span class="username-banned">[BANNED]</span>' : '') + '</div>' +
+            '<div class="profile-name">' + esc(u.username) + roleBadge(u.role) + (u.banned ? ' <span class="username-banned">BANNED</span>' : '') + '</div>' +
             '<div class="profile-sub">Registered ' + fmtDate(u.created_at) + '</div>' +
             '<div class="profile-bio">' + esc(u.bio || 'No bio provided.') + '</div>' +
             '<div class="stat-row">' +
@@ -1081,7 +1081,7 @@
           '<div class="success-banner">' +
           '<span style="color:var(--accent-gold);font-size:18px">◆</span>' +
           '<span><strong>Role claimed!</strong> You are now ' +
-          '<span class="role-tag role-' + esc(successRole) + '">[' + esc(claimed ? claimed.label : successRole) + ']</span>' +
+          '<span class="role-tag role-' + esc(successRole) + '">' + esc(claimed ? claimed.label : successRole) + '</span>' +
           ' — perks unlocked instantly.</span></div>';
       }
 
@@ -1094,7 +1094,7 @@
           perks.push(r.nameChanges + ' username change(s)');
           if (r.canPin) perks.push('Pin own paste to top for 1 hour per day');
           if (r.canGif) perks.push('Upload GIFs (max 10MB) as profile picture or banner');
-          var roleTag = '<span class="role-tag role-' + esc(r.key) + '">[' + esc(r.label) + ']</span>';
+          var roleTag = '<span class="role-tag role-' + esc(r.key) + '">' + esc(r.label) + '</span>';
           var owned = myRank >= (RANK[r.key] || 0);
           var action = '';
           if (!state.user) {
@@ -1206,6 +1206,19 @@
 
   // ------------------------------------------------------------ forum
 
+  var FORUM_EMOJIS = ['🔥', '💀', '👑', '☠️', '💎', '🎮', '🧲', '📦', '🔑', '🛡️', '⚡', '🚀'];
+  function emojiRowHtml(target) {
+    return '<div class="emoji-row">' + FORUM_EMOJIS.map(function (e) { return '<button type="button" class="emoji-btn" data-target="' + target + '">' + e + '</button>'; }).join('') + '</div>';
+  }
+  function wireEmojiButtons() {
+    document.querySelectorAll('.emoji-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var t = document.querySelector('form [name="' + b.getAttribute('data-target') + '"]');
+        if (t) { t.focus(); t.value += b.textContent; }
+      });
+    });
+  }
+
   function renderForumIndex() {
     api('/forum/posts?list=categories').then(function (data) {
       var cats = data.ok && data.categories ? data.categories : [];
@@ -1224,14 +1237,72 @@
           '</tr>'
         );
       }).join('');
+      var newPostBtn = '';
+      var newPostForm = '';
+      if (state.user) {
+        newPostBtn = '<a href="#" id="forumIndexNewPostBtn" class="btn btn-green" style="float:right;margin-bottom:8px">New Post</a>';
+        newPostForm =
+          '<div class="panel" style="margin-bottom:14px;display:none" id="forumIndexNewPostForm">' +
+          '<div class="panel-head">New Post <a href="#" id="cancelIndexNewPost" class="btn btn-grey" style="float:right;font-size:10px;padding:2px 8px">Cancel</a></div>' +
+          '<div class="panel-body">' +
+          '<form id="forumIndexPostForm" class="form-narrow">' +
+          '<div class="form-row"><label>Category</label><select name="category"><option value="gaming">Gaming</option><option value="breach">Breach</option><option value="stealer">Stealer</option></select></div>' +
+          '<div class="form-row"><label>Title</label><input type="text" name="title" required maxlength="200" placeholder="Your post title (emojis allowed)">' + emojiRowHtml('title') + '</div>' +
+          '<div class="form-row"><label>Description</label><textarea name="description" required minlength="10" placeholder="Describe what you are sharing..."></textarea>' + emojiRowHtml('description') + '</div>' +
+          '<div class="form-row"><label>Link (gofile, mega, etc.)</label><input type="url" name="link" required placeholder="https://gofile.io/d/... or https://mega.nz/..."></div>' +
+          '<p class="small" style="margin-bottom:10px">Note: the link stays locked until someone replies to your post.</p>' +
+          '<div class="btn-row"><button class="btn btn-green" type="submit">Create Post</button></div>' +
+          '</form>' +
+          '</div></div>';
+      } else {
+        newPostForm = '<p class="small" style="margin-bottom:10px"><a href="/login" data-link>Log in</a> to create a post.</p>';
+      }
       view.innerHTML =
         panel(
           'Forum',
+          newPostBtn +
+          '<div style="clear:both"></div>' +
+          newPostForm +
           '<p class="small">Forum categories. Click a category to browse posts. Logged-in users can create new posts.</p>' +
           '<table class="raw"><thead><tr><th class="cat-name">Category</th><th>Description</th><th class="cat-count">Posts</th></tr></thead><tbody>' +
           (rows || '<tr class="empty-row"><td colspan="3">No categories found.</td></tr>') +
           '</tbody></table>'
         );
+      wireEmojiButtons();
+      var idxBtn = document.getElementById('forumIndexNewPostBtn');
+      var idxFormEl = document.getElementById('forumIndexNewPostForm');
+      var idxCancel = document.getElementById('cancelIndexNewPost');
+      if (idxBtn && idxFormEl) {
+        idxBtn.addEventListener('click', function (e) {
+          e.preventDefault();
+          idxFormEl.style.display = 'block';
+          idxBtn.style.display = 'none';
+        });
+      }
+      if (idxCancel && idxFormEl && idxBtn) {
+        idxCancel.addEventListener('click', function (e) {
+          e.preventDefault();
+          idxFormEl.style.display = 'none';
+          idxBtn.style.display = 'block';
+        });
+      }
+      var idxForm = document.getElementById('forumIndexPostForm');
+      if (idxForm) {
+        idxForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var fd = new FormData(idxForm);
+          var body = {};
+          fd.forEach(function (v, k) { body[k] = v; });
+          api('/forum/posts', { method: 'POST', body: body }).then(function (r) {
+            if (r.ok) {
+              refreshUserPoints(r.pointsEarned || 2);
+              window.location.href = '/forum/' + body.category;
+            } else {
+              alert(r.error || 'Failed to create post');
+            }
+          });
+        });
+      }
     });
   }
 
@@ -1273,8 +1344,8 @@
           '<div class="panel-body">' +
           '<form id="forumPostForm" class="form-narrow">' +
           '<input type="hidden" name="category" value="' + esc(category) + '">' +
-          '<div class="form-row"><label>Title</label><input type="text" name="title" required maxlength="200" placeholder="Your post title (emojis allowed)"></div>' +
-          '<div class="form-row"><label>Description</label><textarea name="description" required minlength="10" placeholder="Describe what you are sharing..."></textarea></div>' +
+          '<div class="form-row"><label>Title</label><input type="text" name="title" required maxlength="200" placeholder="Your post title (emojis allowed)">' + emojiRowHtml('title') + '</div>' +
+          '<div class="form-row"><label>Description</label><textarea name="description" required minlength="10" placeholder="Describe what you are sharing..."></textarea>' + emojiRowHtml('description') + '</div>' +
           '<div class="form-row"><label>Link (gofile, mega, etc.)</label><input type="url" name="link" required placeholder="https://gofile.io/d/... or https://mega.nz/..."></div>' +
           '<div class="btn-row"><button class="btn btn-green" type="submit">Create Post</button></div>' +
           '</form>' +
@@ -1294,6 +1365,7 @@
         renderPagination(pag, 'forum-' + category)
       );
       wirePagination('forum-' + category);
+      wireEmojiButtons();
 
       // Toggle new post form
       var newPostLink = document.querySelector('a[href="/forum/new/' + esc(category) + '"]');
@@ -1843,7 +1915,7 @@
             '<tr>' +
             '<td class="num">' + p.id + '</td>' +
             '<td><a href="/forum/' + esc(p.category) + '/' + p.id + '" data-link class="paste-title" target="_blank">' + esc(p.title) + '</a></td>' +
-            '<td class="cat-name"><span class="role-tag role-' + p.category + '">[' + esc(catLabel) + ']</span></td>' +
+            '<td class="cat-name"><span class="cat-tag cat-' + esc(p.category) + '">' + esc(catLabel) + '</span></td>' +
             '<td class="author">' + userNameCell(p.author, p.author_role, p.author_banned) + '</td>' +
             '<td class="num">' + (p.comment_count || 0) + '</td>' +
             '<td class="date">' + fmtDate(p.created_at) + '</td>' +
