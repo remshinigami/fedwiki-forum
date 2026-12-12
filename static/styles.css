@@ -1,7 +1,7 @@
 /* ============================================================
    Fedwiki Forum - Obsidian / Silver / Crimson
    Brutalist glassmorphism matched to the pixel-art logo:
-   #050506 obsidian, rgba(20,20,24,.6) glass panels blurred
+   #020202 obsidian, rgba(20,20,24,.6) glass panels blurred
    12px with whisper borders, crimson #e60000 as the ONLY
    accent. No gold, no cyan, no neon washes.
    ============================================================ */
@@ -10,16 +10,16 @@
 
 :root {
   /* Core palette (matched to logo.png) */
-  --bg:             #020202;
-  --glass:          #050505;
-  --glass-strong:   #030303;
-  --bg-panel:       #050505;
-  --bg-head:        #070707;
-  --bg-row:         #040404;
-  --bg-row-alt:     #060606;
-  --bg-input:       #020202;
-  --border:         rgba(255,255,255,0.09);
-  --border-soft:    rgba(255,255,255,0.05);
+  --bg:             #000000;
+  --glass:          #020202;
+  --glass-strong:   #010101;
+  --bg-panel:       #020202;
+  --bg-head:        #030303;
+  --bg-row:         #010101;
+  --bg-row-alt:     #020202;
+  --bg-input:       #000000;
+  --border:         rgba(255,255,255,0.07);
+  --border-soft:    rgba(255,255,255,0.035);
 
   /* Text */
   --text:        #808080;
@@ -121,7 +121,7 @@ a:active  { color: var(--accent-crimson-hi); }
   height: 100dvh;
   overflow-y: auto;
   overflow-x: hidden;
-  background: #0c0c0c;
+  background: #050505;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border-right: 1px solid rgba(255,255,255,0.03);
@@ -387,7 +387,7 @@ a.btn-grey:link, a.btn-grey:visited { color: var(--text-dim); }
 .content { width: 100%; min-width: 0; }
 
 .panel {
-  background: #050505;
+  background: #020202;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border: 1px solid rgba(255,255,255,0.03);
@@ -415,7 +415,7 @@ a.btn-grey:link, a.btn-grey:visited { color: var(--text-dim); }
 
 /* Sidebar-style widget cards (used inside main too) */
 .sidebar-widget {
-  background: #050505;
+  background: #020202;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border: 1px solid rgba(255,255,255,0.03);
@@ -474,7 +474,7 @@ a.btn-grey:link, a.btn-grey:visited { color: var(--text-dim); }
 }
 
 .stat-card {
-  background: #050505;
+  background: #020202;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border: 1px solid rgba(255,255,255,0.03);
@@ -547,7 +547,7 @@ table.raw {
   border-collapse: separate;
   border-spacing: 0;
   font-size: 14px;
-  background: #050505;
+  background: #020202;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border: 1px solid rgba(255,255,255,0.03);
@@ -767,7 +767,7 @@ select { width: auto; min-width: 160px; }
 }
 
 .thread-author {
-  background: #050505;
+  background: #020202;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border: 1px solid rgba(255,255,255,0.03);
@@ -798,7 +798,7 @@ select { width: auto; min-width: 160px; }
 
 .comment {
   border: 1px solid rgba(255,255,255,0.03);
-  background: #050505;
+  background: #020202;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border-radius: var(--radius);
@@ -894,7 +894,7 @@ select { width: auto; min-width: 160px; }
 
 .tier {
   flex: 1 1 230px;
-  background: #050505;
+  background: #020202;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border: 1px solid rgba(255,255,255,0.03);
@@ -953,7 +953,7 @@ select { width: auto; min-width: 160px; }
   align-items: center;
   gap: 18px;
   flex-wrap: wrap;
-  background: #050505;
+  background: #020202;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border: 1px solid rgba(255,255,255,0.03);
@@ -1040,7 +1040,7 @@ select { width: auto; min-width: 160px; }
 .ad-banner {
   position: relative;
   margin: 0 0 14px;
-  background: #050505;
+  background: #020202;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border: 1px solid rgba(255,255,255,0.042);
@@ -1088,7 +1088,7 @@ select { width: auto; min-width: 160px; }
 .ad-slot {
   position: relative;
   width: 100%;
-  background: #050505;
+  background: #020202;
   border: 1px solid rgba(255,255,255,0.042);
   border-radius: var(--radius);
   padding: 20px 14px 14px;
@@ -1108,7 +1108,7 @@ select { width: auto; min-width: 160px; }
 #global-chat {
   display: flex;
   flex-direction: column;
-  background: #050505;
+  background: #020202;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border: 1px solid rgba(255,255,255,0.03);
@@ -1225,7 +1225,7 @@ select { width: auto; min-width: 160px; }
   min-width: 36px;
   padding: 8px 12px;
   border: 1px solid rgba(255,255,255,0.054);
-  background: #050505;
+  background: #020202;
   color: var(--text);
   font-size: 13px;
   font-weight: 600;
@@ -1327,41 +1327,41 @@ select { width: auto; min-width: 160px; }
 }
 
 /* ================= MODERN FLAT OVERRIDE (clean dark forum) ================= */
-body { background: #060606; }
+body { background: #020202; }
 *{ text-shadow: none !important; }
-.sidebar { background: #080808; border-right: 1px solid #121212; box-shadow: none; }
+.sidebar { background: #030303; border-right: 1px solid #070707; box-shadow: none; }
 .side-nav { gap: 2px; }
 a.side-link, .side-link {
   border: 1px solid transparent; border-radius: 6px; padding: 8px 12px;
   font-size: 13.5px; font-weight: 500; color: #717171; background: transparent;
 }
-a.side-link:hover { background: #0d0d0d; color: #fff; }
-a.side-link.active { background: #101010; color: #fff; border-color: #171717; }
+a.side-link:hover { background: #050505; color: #fff; }
+a.side-link.active { background: #060606; color: #fff; border-color: #090909; }
 .side-link .ico { display: none !important; }
 .side-logo img { border-radius: 8px; }
-.sidebar-widget { background: #0a0a0a; border: 1px solid #131313; border-radius: 8px; box-shadow: none; }
-.side-profile { background: #0a0a0a; border: 1px solid #131313; border-radius: 8px; }
+.sidebar-widget { background: #040404; border: 1px solid #080808; border-radius: 8px; box-shadow: none; }
+.side-profile { background: #040404; border: 1px solid #080808; border-radius: 8px; }
 .panel, .widget, .stat-card {
-  background: #0c0c0c; border: 1px solid #141414; border-radius: 8px; box-shadow: none;
+  background: #050505; border: 1px solid #080808; border-radius: 8px; box-shadow: none;
 }
 .panel-head, .widget-head {
-  background: transparent; border-bottom: 1px solid #121212;
+  background: transparent; border-bottom: 1px solid #070707;
   font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #5c5c5c;
 }
 .stats-box {
-  background: #0a0a0a; border: 1px solid #141414; border-radius: 8px; box-shadow: none;
+  background: #040404; border: 1px solid #080808; border-radius: 8px; box-shadow: none;
 }
 .stat-card { border: 0; background: transparent; box-shadow: none; }
 .stat-num, .stat-number { color: #fff; font-weight: 700; }
-table { border-color: #121212; }
-th { background: #0d0d0d; color: #565656; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
-td { border-color: #101010; }
-tr:hover td { background: #0e0e0e; }
+table { border-color: #070707; }
+th { background: #050505; color: #565656; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+td { border-color: #060606; }
+tr:hover td { background: #060606; }
 input[type=text], input[type=password], input[type=email], input[type=number], input[type=url],
 input[type=search], select, textarea {
-  background: #080808; border: 1px solid #191919; border-radius: 6px; color: #e6e6e6;
+  background: #030303; border: 1px solid #0a0a0a; border-radius: 6px; color: #e6e6e6;
 }
-input:focus, select:focus, textarea:focus { border-color: #252525; outline: none; box-shadow: 0 0 0 2px rgba(230,0,0,.18); }
+input:focus, select:focus, textarea:focus { border-color: #0f0f0f; outline: none; box-shadow: 0 0 0 2px rgba(230,0,0,.18); }
 .btn, .btn-3d, .btn-gold, .btn-red, .btn-green, .btn-cyan, .btn-grey {
   background: #c81e1e; border: 1px solid #a31616; border-radius: 6px; color: #fff;
   box-shadow: none; font-weight: 600; letter-spacing: 0;
@@ -1369,8 +1369,8 @@ input:focus, select:focus, textarea:focus { border-color: #252525; outline: none
 .btn:hover, .btn-3d:hover, .btn-gold:hover, .btn-red:hover, .btn-green:hover, .btn-cyan:hover {
   background: #e02323; border-color: #c81e1e; color: #fff;
 }
-.btn-grey { background: #111111; border-color: #1a1a1a; color: #808080; }
-.btn-grey:hover { background: #161616; border-color: #1f1f1f; }
+.btn-grey { background: #070707; border-color: #0a0a0a; color: #808080; }
+.btn-grey:hover { background: #090909; border-color: #0c0c0c; }
 a { color: #828282; }
 a:hover { color: #fff; }
 a.paste-title, .paste-title { color: #eee; font-weight: 600; }
@@ -1383,49 +1383,49 @@ a.paste-title:hover { color: #ff5a5a; }
 }
 .username { background: transparent; border: 0; padding: 0; box-shadow: none; font-weight: 600; }
 .ad-banner {
-  background: #0b0b0b; border: 1px solid #151515; border-radius: 8px; box-shadow: none; min-height: 0;
+  background: #040404; border: 1px solid #080808; border-radius: 8px; box-shadow: none; min-height: 0;
 }
-.chat-head { background: #0d0d0d; border-bottom: 1px solid #141414; }
-.chat-input { background: #080808; border-top: 1px solid #141414; }
-.chat-msg { border-bottom: 1px solid #0e0e0e; }
+.chat-head { background: #050505; border-bottom: 1px solid #080808; }
+.chat-input { background: #030303; border-top: 1px solid #080808; }
+.chat-msg { border-bottom: 1px solid #060606; }
 ::-webkit-scrollbar { width: 9px; height: 9px; }
-::-webkit-scrollbar-thumb { background: #1a1a1a; border-radius: 6px; border: 2px solid #060606; }
+::-webkit-scrollbar-thumb { background: #0a0a0a; border-radius: 6px; border: 2px solid #020202; }
 ::-webkit-scrollbar-track { background: transparent; }
 .msg-ok { background: #12251a; border: 1px solid #1e4630; color: #7fd6a4; border-radius: 6px; }
 .msg-error { background: #2a1215; border: 1px solid #571f27; color: #ff9aa5; border-radius: 6px; }
-.msg-info, .msg-warn { background: #0e0e0e; border: 1px solid #191919; color: #7c7c7c; border-radius: 6px; }
-.points-pill { background: #101010; border: 1px solid #1a1a1a; color: #e8c33c; }
+.msg-info, .msg-warn { background: #060606; border: 1px solid #0a0a0a; color: #7c7c7c; border-radius: 6px; }
+.points-pill { background: #060606; border: 1px solid #0a0a0a; color: #e8c33c; }
 
 /* profile (Cayenne-inspired structure, our own layout) */
-.prof-card { background:#0c0c0c; border:1px solid #141414; border-radius:8px; overflow:hidden; }
-.prof-banner { height:150px; background:#101010; background-size:cover; background-position:center; }
+.prof-card { background:#050505; border:1px solid #080808; border-radius:8px; overflow:hidden; }
+.prof-banner { height:150px; background:#060606; background-size:cover; background-position:center; }
 .prof-banner.none { display:flex; align-items:center; justify-content:center; color:#2e2e2e; font-size:12px; letter-spacing:.1em; text-transform:uppercase; }
 .prof-headrow { display:flex; gap:16px; padding:0 20px; align-items:flex-start; }
-.prof-avatar { width:96px; height:96px; border-radius:12px; border:3px solid #0c0c0c; object-fit:cover; background:#141414; margin-top:-38px; flex:0 0 auto; }
-.prof-avatar-fallback { display:flex; align-items:center; justify-content:center; font-size:34px; font-weight:700; color:#fff; background:#171717; }
+.prof-avatar { width:96px; height:96px; border-radius:12px; border:3px solid #050505; object-fit:cover; background:#080808; margin-top:-38px; flex:0 0 auto; }
+.prof-avatar-fallback { display:flex; align-items:center; justify-content:center; font-size:34px; font-weight:700; color:#fff; background:#090909; }
 .prof-id { flex:1 1 auto; min-width:0; padding-top:10px; }
 .prof-name { font-size:22px; font-weight:700; color:#fff; }
 .prof-meta { color:#565656; font-size:12.5px; margin-top:3px; display:flex; flex-wrap:wrap; gap:6px 14px; }
 .prof-actions { padding-top:12px; display:flex; gap:8px; flex:0 0 auto; }
-.prof-tabs { display:flex; gap:2px; padding:10px 16px 0; border-bottom:1px solid #121212; }
+.prof-tabs { display:flex; gap:2px; padding:10px 16px 0; border-bottom:1px solid #070707; }
 .prof-tab { padding:8px 14px; font-size:13px; font-weight:600; color:#5c5c5c; border-radius:6px 6px 0 0; cursor:pointer; background:transparent; border:0; border-bottom:2px solid transparent; }
 .prof-tab:hover { color:#fff; }
 .prof-tab.active { color:#fff; border-bottom-color:#e60000; }
 .prof-cols { display:grid; grid-template-columns: 300px 1fr; gap:16px; align-items:start; }
-.mini-card { background:#0c0c0c; border:1px solid #141414; border-radius:8px; padding:14px 16px; margin-bottom:16px; }
+.mini-card { background:#050505; border:1px solid #080808; border-radius:8px; padding:14px 16px; margin-bottom:16px; }
 .mini-card h4 { margin:0 0 10px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:#565656; font-weight:600; }
-.kv { display:flex; justify-content:space-between; gap:12px; padding:6px 0; border-bottom:1px solid #101010; font-size:13px; }
+.kv { display:flex; justify-content:space-between; gap:12px; padding:6px 0; border-bottom:1px solid #060606; font-size:13px; }
 .kv:last-child { border-bottom:0; }
 .kv .k { color:#565656; } .kv .v { color:#e6e6e6; font-weight:600; text-align:right; }
-.level-track { height:8px; background:#141414; border-radius:999px; overflow:hidden; margin-top:8px; }
+.level-track { height:8px; background:#080808; border-radius:999px; overflow:hidden; margin-top:8px; }
 .level-fill { height:100%; background:#e60000; border-radius:999px; }
-.follow-btn.following { background:#111111; border-color:#1f1f1f; color:#808080; }
-.follow-btn.following:hover { background:#171717; }
+.follow-btn.following { background:#070707; border-color:#0c0c0c; color:#808080; }
+.follow-btn.following:hover { background:#090909; }
 
 /* forum category rows (home) */
-.forum-cat-row { display:flex; align-items:center; gap:14px; padding:13px 16px; border-bottom:1px solid #101010; }
+.forum-cat-row { display:flex; align-items:center; gap:14px; padding:13px 16px; border-bottom:1px solid #060606; }
 .forum-cat-row:last-child { border-bottom:0; }
-.forum-cat-row:hover { background:#0e0e0e; }
+.forum-cat-row:hover { background:#060606; }
 .forum-cat-name { font-size:15px; font-weight:600; color:#eee; }
 .forum-cat-desc { font-size:12.5px; color:#565656; margin-top:2px; }
 .forum-cat-counts { margin-left:auto; text-align:right; font-size:12px; color:#565656; flex:0 0 auto; }
@@ -1434,24 +1434,24 @@ a.paste-title:hover { color: #ff5a5a; }
 
 /* services marketplace */
 .svc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:16px; }
-.svc-card { background:#0c0c0c; border:1px solid #141414; border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
-.svc-card:hover { border-color:#1d1d1d; }
-.svc-thumb { height:140px; background:#101010; background-size:cover; background-position:center; display:flex; align-items:center; justify-content:center; color:#333333; font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
+.svc-card { background:#050505; border:1px solid #080808; border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+.svc-card:hover { border-color:#0c0c0c; }
+.svc-thumb { height:140px; background:#060606; background-size:cover; background-position:center; display:flex; align-items:center; justify-content:center; color:#333333; font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
 .svc-body { padding:13px 15px 15px; display:flex; flex-direction:column; gap:6px; flex:1; }
 .svc-title { font-size:15px; font-weight:600; color:#f0f0f0; }
 .svc-seller { font-size:12.5px; color:#565656; }
 .svc-foot { margin-top:auto; display:flex; align-items:center; justify-content:space-between; padding-top:8px; }
 .svc-price { font-size:17px; font-weight:700; color:#fff; }
-.stars { color:#232323; font-size:14px; letter-spacing:2px; line-height:1; }
+.stars { color:#0e0e0e; font-size:14px; letter-spacing:2px; line-height:1; }
 .stars .on { color:#ffb020; }
 .stars.big { font-size:22px; }
 .star-input { display:inline-flex; gap:4px; }
-.star-input button { background:none; border:0; color:#232323; font-size:26px; cursor:pointer; padding:0 2px; line-height:1; }
+.star-input button { background:none; border:0; color:#0e0e0e; font-size:26px; cursor:pointer; padding:0 2px; line-height:1; }
 .star-input button.on { color:#ffb020; }
 .svc-detail { display:grid; grid-template-columns: 1.1fr .9fr; gap:18px; align-items:start; }
-.svc-hero { background:#0c0c0c; border:1px solid #141414; border-radius:8px; overflow:hidden; }
-.svc-hero img { width:100%; display:block; max-height:380px; object-fit:cover; background:#101010; }
-.review-row, .svc-comment { padding:12px 0; border-bottom:1px solid #101010; }
+.svc-hero { background:#050505; border:1px solid #080808; border-radius:8px; overflow:hidden; }
+.svc-hero img { width:100%; display:block; max-height:380px; object-fit:cover; background:#060606; }
+.review-row, .svc-comment { padding:12px 0; border-bottom:1px solid #060606; }
 .review-row:last-child, .svc-comment:last-child { border-bottom:0; }
 .rev-head { display:flex; align-items:center; gap:10px; font-size:13px; }
 .rev-date { color:#414141; font-size:11.5px; }
@@ -1459,7 +1459,7 @@ a.paste-title:hover { color: #ff5a5a; }
 .rating-summary { display:flex; align-items:center; gap:14px; }
 .rating-big { font-size:34px; font-weight:700; color:#fff; line-height:1; }
 .dist-row { display:flex; align-items:center; gap:8px; font-size:11.5px; color:#565656; margin-top:4px; }
-.dist-track { flex:1; height:6px; background:#141414; border-radius:999px; overflow:hidden; }
+.dist-track { flex:1; height:6px; background:#080808; border-radius:999px; overflow:hidden; }
 .dist-fill { height:100%; background:#ffb020; }
 .del-link { color:#565656; font-size:12px; cursor:pointer; background:none; border:0; padding:0; }
 .del-link:hover { color:#ff6b6b; }
@@ -1480,52 +1480,51 @@ a.paste-title:hover { color: #ff5a5a; }
    Surfaces go almost black. Panel borders become 1px white hairlines
    that fade vertically (bright at top, dissolving downward) instead of
    a uniform ring. One-sided dividers use the same faded white. */
-body { background: #020202; }
-.sidebar { background: #030303; border-right: 1px solid rgba(255,255,255,0.06); }
-.sidebar-widget, .side-profile { background: #040404; border: 1px solid rgba(255,255,255,0.07); }
-.stats-box { background: #040404; border: 1px solid rgba(255,255,255,0.07); }
+body { background: #000000; }
+.sidebar { background: #010101; border-right: 1px solid rgba(255,255,255,0.04); }
+.sidebar-widget, .side-profile, .stats-box { background: linear-gradient(#020202, #020202) padding-box, linear-gradient(180deg, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0.20) 11%, rgba(255,255,255,0.02) 19%, rgba(255,255,255,0.13) 30%, rgba(255,255,255,0.13) 38%, rgba(255,255,255,0.015) 48%, rgba(255,255,255,0.05) 60%, rgba(255,255,255,0.05) 66%, rgba(255,255,255,0.01) 76%, rgba(255,255,255,0.028) 87%, rgba(255,255,255,0.004) 100%) border-box; border: 1px solid transparent; }
 .panel, .widget, .prof-card, .mini-card, .svc-card, .svc-hero, .ad-banner {
   background:
-    linear-gradient(#050505, #050505) padding-box,
-    linear-gradient(180deg, rgba(255,255,255,0.22), rgba(255,255,255,0.07) 45%, rgba(255,255,255,0.015)) border-box;
+    linear-gradient(#020202, #020202) padding-box,
+    linear-gradient(180deg, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0.20) 11%, rgba(255,255,255,0.02) 19%, rgba(255,255,255,0.13) 30%, rgba(255,255,255,0.13) 38%, rgba(255,255,255,0.015) 48%, rgba(255,255,255,0.05) 60%, rgba(255,255,255,0.05) 66%, rgba(255,255,255,0.01) 76%, rgba(255,255,255,0.028) 87%, rgba(255,255,255,0.004) 100%) border-box;
   border: 1px solid transparent;
 }
-.panel-head, .widget-head { border-bottom: 1px solid rgba(255,255,255,0.06); color: #5c5c5c; }
-.chat-head { background: #060606; border-bottom: 1px solid rgba(255,255,255,0.06); }
-.chat-input { background: #020202; border-top: 1px solid rgba(255,255,255,0.06); }
+.panel-head, .widget-head { border-bottom: 1px solid rgba(255,255,255,0.04); color: #5c5c5c; }
+.chat-head { background: #020202; border-bottom: 1px solid rgba(255,255,255,0.04); }
+.chat-input { background: #010101; border-top: 1px solid rgba(255,255,255,0.04); }
 .chat-msg { border-bottom-color: rgba(255,255,255,0.04); }
-table { border-color: rgba(255,255,255,0.06); }
-th { background: #060606; border-bottom-color: rgba(255,255,255,0.08); }
-td { border-color: rgba(255,255,255,0.045); }
-tr:hover td { background: #080808; }
+table { border-color: rgba(255,255,255,0.04); }
+th { background: #020202; border-bottom-color: rgba(255,255,255,0.05); }
+td { border-color: rgba(255,255,255,0.028); }
+tr:hover td { background: #030303; }
 input[type=text], input[type=password], input[type=email], input[type=number], input[type=url],
 input[type=search], select, textarea {
-  background: #020202; border: 1px solid rgba(255,255,255,0.10); color: #e6e6e6;
+  background: #010101; border: 1px solid rgba(255,255,255,0.07); color: #e6e6e6;
 }
 input:focus, select:focus, textarea:focus { border-color: rgba(255,255,255,0.28); box-shadow: 0 0 0 2px rgba(230,0,0,.16); }
-.btn-grey { background: #0a0a0a; border-color: rgba(255,255,255,0.10); }
-.btn-grey:hover { background: #101010; border-color: rgba(255,255,255,0.18); }
+.btn-grey { background: #040404; border-color: rgba(255,255,255,0.07); }
+.btn-grey:hover { background: #060606; border-color: rgba(255,255,255,0.18); }
 a.side-link, .side-link { color: #717171; }
-a.side-link:hover { background: #070707; }
-a.side-link.active { background: #0a0a0a; border-color: rgba(255,255,255,0.10); }
-.prof-banner { background-color: #080808; }
-.prof-avatar { border-color: #050505; background-color: #0d0d0d; }
-.prof-avatar-fallback { background: #0d0d0d; }
-.prof-tabs { border-bottom-color: rgba(255,255,255,0.06); }
-.kv { border-bottom-color: rgba(255,255,255,0.045); }
-.level-track, .dist-track { background: #0d0d0d; }
-.follow-btn.following { background: #0a0a0a; border-color: rgba(255,255,255,0.10); }
-.follow-btn.following:hover { background: #111111; }
-.forum-cat-row { border-bottom-color: rgba(255,255,255,0.045); }
-.forum-cat-row:hover { background: #070707; }
-.svc-thumb { background-color: #080808; }
-.svc-hero img { background: #080808; }
-.review-row, .svc-comment { border-bottom-color: rgba(255,255,255,0.045); }
-.stars, .star-input button { color: #1c1c1c; }
+a.side-link:hover { background: #030303; }
+a.side-link.active { background: #040404; border-color: rgba(255,255,255,0.07); }
+.prof-banner { background-color: #030303; }
+.prof-avatar { border-color: #020202; background-color: #050505; }
+.prof-avatar-fallback { background: #050505; }
+.prof-tabs { border-bottom-color: rgba(255,255,255,0.04); }
+.kv { border-bottom-color: rgba(255,255,255,0.028); }
+.level-track, .dist-track { background: #050505; }
+.follow-btn.following { background: #040404; border-color: rgba(255,255,255,0.07); }
+.follow-btn.following:hover { background: #070707; }
+.forum-cat-row { border-bottom-color: rgba(255,255,255,0.028); }
+.forum-cat-row:hover { background: #030303; }
+.svc-thumb { background-color: #030303; }
+.svc-hero img { background: #030303; }
+.review-row, .svc-comment { border-bottom-color: rgba(255,255,255,0.028); }
+.stars, .star-input button { color: #0b0b0b; }
 .stat-card::before { background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent); }
-::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-color: #020202; }
-.msg-info, .msg-warn { background: #060606; border-color: rgba(255,255,255,0.09); }
-.points-pill { background: #070707; border-color: rgba(255,255,255,0.10); }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-color: #010101; }
+.msg-info, .msg-warn { background: #020202; border-color: rgba(255,255,255,0.09); }
+.points-pill { background: #030303; border-color: rgba(255,255,255,0.07); }
 
 /* sponsored banners: thicker presence at the top */
 .ad-banner {
@@ -1534,7 +1533,7 @@ a.side-link.active { background: #0a0a0a; border-color: rgba(255,255,255,0.10); 
 }
 .ad-banner.empty { padding: 26px 22px; }
 .ad-banner .ad-slot-inner img { max-height: 132px; }
-.ad-slot { padding: 28px 18px 20px; border-color: rgba(255,255,255,0.07); background: #040404; }
+.ad-slot { padding: 28px 18px 20px; border-color: rgba(255,255,255,0.07); background: #020202; }
 
 /* ============ clean motion (dashboard polish) ============ */
 @keyframes fw-fade-up {
