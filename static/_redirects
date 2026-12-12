@@ -10,5 +10,5 @@
 /upload     /           200
 /upgrades   /upgrade     200
 
-/services   /index.html 200
+/services   / 200
 /services/* /index.html 200
