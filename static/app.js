@@ -1879,11 +1879,166 @@
     });
   }
 
+  // ------------------------------------------------------------ global live chat
+
+  var chatState = {
+    enabled: false,
+    lastId: 0,
+    blockStart: 0,
+    polling: null,
+    user: null,
+  };
+
+  function toggleChat() {
+    var chat = document.getElementById('global-chat');
+    if (!chat) return;
+    if (chatState.enabled) {
+      chat.style.display = 'none';
+      chatState.enabled = false;
+      if (chatState.polling) {
+        clearInterval(chatState.polling);
+        chatState.polling = null;
+      }
+    } else {
+      chat.style.display = 'flex';
+      chatState.enabled = true;
+      chatState.user = state.user;
+      chatState.lastId = 0;
+      var body = document.getElementById('chatBody');
+      if (body) body.innerHTML = '';
+      var empty = document.getElementById('chatEmpty');
+      if (empty) empty.style.display = 'block';
+      loadChatMessages();
+      startChatPolling();
+    }
+  }
+
+  function startChatPolling() {
+    if (chatState.polling) return;
+    chatState.polling = setInterval(loadChatMessages, 3000);
+  }
+
+  function stopChatPolling() {
+    if (chatState.polling) {
+      clearInterval(chatState.polling);
+      chatState.polling = null;
+    }
+  }
+
+  function loadChatMessages() {
+    api('/chat/messages').then(function (data) {
+      if (!data || !data.ok) return;
+      var messages = data.messages || [];
+      var body = document.getElementById('chatBody');
+      var empty = document.getElementById('chatEmpty');
+      if (!body) return;
+
+      // When the 2-hour block changes, clear the chat (auto-wipe).
+      if (data.blockStart && chatState.blockStart && data.blockStart !== chatState.blockStart) {
+        body.innerHTML = '';
+        chatState.lastId = 0;
+        if (empty) empty.style.display = 'block';
+      }
+      chatState.blockStart = data.blockStart || chatState.blockStart;
+
+      if (messages.length) {
+        if (empty) empty.style.display = 'none';
+        var newMsgs = messages.filter(function (m) {
+          return m.id > chatState.lastId;
+        });
+        if (newMsgs.length) {
+          chatState.lastId = Math.max.apply(null, newMsgs.map(function (m) { return m.id; }));
+          var html = '';
+          newMsgs.forEach(function (m) {
+            html += renderChatMessage(m);
+          });
+          body.insertAdjacentHTML('beforeend', html);
+          body.scrollTop = body.scrollHeight;
+        }
+      } else if (empty && chatState.lastId === 0) {
+        empty.style.display = 'block';
+      }
+    });
+  }
+
+  function renderChatMessage(m) {
+    var roleClass = 'msg-' + (m.role || 'member');
+    var userLabel = esc(m.username || 'Anonymous');
+    var roleBadgeHtml = '';
+    if (m.role && m.role !== 'member') {
+      var labels = { officer: 'Officer', fedded: 'Fedded', swatted: 'Swatted', admin: 'Admin' };
+      roleBadgeHtml = ' <span style="font-size:9px;opacity:.7;margin-left:6px">[' + esc(labels[m.role] || m.role) + ']</span>';
+    }
+    var time = fmtDate(m.timestamp);
+    return (
+      '<div class="chat-msg ' + roleClass + '">' +
+      '<div class="msg-user">' + esc(userLabel) + roleBadgeHtml + '</div>' +
+      '<div class="msg-text">' + esc(m.message) + '</div>' +
+      '<div class="msg-time">' + esc(time) + '</div>' +
+      '</div>'
+    );
+  }
+
+  function initChatSend() {
+    var input = document.getElementById('chatInput');
+    var btn = document.getElementById('chatSendBtn');
+    if (!input || !btn) return;
+    function send() {
+      var text = input.value.trim();
+      if (!text) return;
+      btn.disabled = true;
+      api('/chat/messages', { method: 'POST', body: { message: text } }).then(function (r) {
+        btn.disabled = false;
+        input.value = '';
+        if (r.ok && r.message) {
+          var body = document.getElementById('chatBody');
+          var empty = document.getElementById('chatEmpty');
+          if (empty) empty.style.display = 'none';
+          if (body) {
+            body.insertAdjacentHTML('beforeend', renderChatMessage(r.message));
+            body.scrollTop = body.scrollHeight;
+            chatState.lastId = Math.max(chatState.lastId, r.message.id);
+          }
+        } else {
+          alert(r && r.error ? r.error : 'Send failed');
+        }
+      });
+    }
+    btn.addEventListener('click', send);
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        send();
+      }
+    });
+  }
+
+  // Add a small chat toggle button to the top nav area
+  function addChatToggle() {
+    var nav = document.querySelector('.top-nav');
+    if (!nav) return;
+    var existing = document.getElementById('chatToggleBtn');
+    if (existing) return;
+    var btn = document.createElement('a');
+    btn.id = 'chatToggleBtn';
+    btn.href = '#';
+    btn.className = 'navlink';
+    btn.style.marginLeft = '8px';
+    btn.textContent = 'Chat';
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      toggleChat();
+    });
+    nav.appendChild(btn);
+  }
+
   // ------------------------------------------------------------ boot
 
   function boot() {
     renderAccount();
     renderAds();
+    addChatToggle();
+    initChatSend();
     api('/session').then(function (r) {
       state.user = r && r.ok ? r.user : null;
       renderAccount();

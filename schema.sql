@@ -103,6 +103,19 @@ CREATE TABLE IF NOT EXISTS media_chunks (
   PRIMARY KEY (media_id, seq)
 );
 
+-- global live chat: messages wipe every 2 hours (UTC block)
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL,
+  username   TEXT NOT NULL,
+  role       TEXT NOT NULL DEFAULT 'member',
+  message    TEXT NOT NULL,
+  timestamp  INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_messages_timestamp ON chat_messages (timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_username ON chat_messages (username);
+
 -- forum: categories are fixed (gaming, breach, stealer)
 CREATE TABLE IF NOT EXISTS forum_posts (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,

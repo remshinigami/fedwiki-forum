@@ -676,6 +676,47 @@ export async function onRequest(context) {
       });
     }
 
+    // ---- global live chat ----
+    // 2-hour reset: messages are visible only from the start of the current
+    // UTC 2-hour block (timestamp >= now - (now % 7200000)).
+    const CHAT_BLOCK_MS = 2 * 60 * 60 * 1000; // 7,200,000 ms
+
+    function chatBlockStart(now = Date.now()) {
+      return now - (now % CHAT_BLOCK_MS);
+    }
+
+    if (path === '/chat/messages' && method === 'GET') {
+      const since = chatBlockStart();
+      const { results } = await env.DB.prepare(
+        `SELECT id, user_id, username, role, message, timestamp
+         FROM chat_messages
+         WHERE timestamp >= ?
+         ORDER BY timestamp ASC
+         LIMIT 200`
+      ).bind(since).all();
+      return json({ ok: true, messages: results || [], blockStart: since });
+    }
+
+    if (path === '/chat/messages' && method === 'POST') {
+      const auth = await requireUser(env, request);
+      if (auth.error) return auth.error;
+      const body = await readBody(request);
+      const message = String(body.message || '').trim().slice(0, 500);
+      if (!message) return err('Message cannot be empty');
+      const now = Date.now();
+      const res = await env.DB.prepare(
+        `INSERT INTO chat_messages (user_id, username, role, message, timestamp)
+         VALUES (?, ?, ?, ?, ?)`
+      ).bind(auth.user.id, auth.user.username, auth.user.role || 'member', message, now).run();
+      const id = res.meta && res.meta.last_row_id ? res.meta.last_row_id : null;
+      const inserted = id
+        ? await env.DB.prepare(
+            `SELECT id, user_id, username, role, message, timestamp FROM chat_messages WHERE id = ?`
+          ).bind(id).first()
+        : null;
+      return json({ ok: true, message: inserted || null });
+    }
+
     // ---- forum posts ----
     if (path === '/forum/posts' && method === 'POST') {
       const auth = await requireUser(env, request);
