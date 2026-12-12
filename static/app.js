@@ -2276,11 +2276,17 @@
         return;
       }
       var ads = data.ads || {};
+      if (Array.isArray(ads)) {
+        var byPos = {};
+        ads.forEach(function (a) { if (a && a.position) byPos[a.position] = a; });
+        ads = byPos;
+      }
       var positions = ['left1', 'left2', 'right1', 'right2'];
       var labels = { left1: 'Left 1', left2: 'Left 2', right1: 'Right 1', right2: 'Right 2' };
       var rows = positions.map(function (pos) {
         var ad = ads[pos] || {};
         var image = ad.image_data || '';
+        var linkVal = ad.link_url || '';
         var src = mediaUrl(image);
         var cx = adCropState[pos];
         var ready = cx && cx.loaded;
@@ -2305,10 +2311,12 @@
           '<input type="file" id="adFile_' + pos + '" accept="image/gif,image/png,image/jpeg,image/webp" style="padding:4px;background:var(--bg-input);border:1px solid var(--border);color:var(--text);font-size:11px">' +
           '<button class="btn btn-grey" data-adclear="' + pos + '" style="padding:3px 8px;font-size:10px">Clear</button>' +
           '<button class="btn btn-grey" data-adapply="' + pos + '" ' + (ready ? '' : 'disabled') + ' style="padding:4px 10px;font-size:10px;opacity:' + (ready ? 1 : 0.5) + '">Apply crop</button>' +
+          '<button class="btn btn-grey" data-adoriginal="' + pos + '" style="padding:4px 10px;font-size:10px">Use original (keep GIF animation)</button>' +
           '<button class="btn" data-adsave="' + pos + '">Save</button>' +
           '</div>' +
+          '<input type="url" id="adLink_' + pos + '" placeholder="Redirect link — https://example.com" value="' + esc(linkVal) + '" style="width:100%;padding:6px 8px;font-size:12px">' +
           '<input type="hidden" id="adMediaRef_' + pos + '" value="' + esc(image) + '">' +
-          '<div class="small" style="margin-top:2px">Drag the image inside the box to crop, then Apply crop.</div>' +
+          '<div class="small" style="margin-top:2px">Upload a photo/GIF, drag to crop then Apply crop — or use the original file to keep GIF animation. Add the redirect link, then Save.</div>' +
           '</div>'
         );
       }).join('');
@@ -2317,7 +2325,7 @@
         '<div class="panel-head" style="font-size:11px;font-weight:bold;text-transform:uppercase;padding:7px 12px;background:var(--bg-head);border-bottom:1px solid var(--border);color:var(--text-bright)">Ad Slots</div>' +
         '<div class="panel-body" style="padding:12px">' +
         rows +
-        '<p class="small" style="margin-top:8px">Upload an image/GIF per slot, drag to crop inside the frame, then Apply crop and Save. Leave empty to show "buy 1 week / 15 euros".</p>' +
+        '<p class="small" style="margin-top:8px">Upload a photo/GIF per slot, set the redirect link, then Save. Cropping freezes GIF animation — use "Use original" to keep it animated. Leave a slot empty to show "buy 1 week / 15 euros".</p>' +
         '</div>';
 
       if (!adDragBound) {
@@ -2357,6 +2365,8 @@
     if (!viewport || !img || !fileInput) return;
 
     var vs = adViewportSize();
+    var originalDataUrl = '';
+    var originalMime = '';
 
     function placeImage(dataUrl) {
       var imageObj = new Image();
@@ -2397,7 +2407,10 @@
 
     fileInput.addEventListener('change', function () {
       if (!this.files || !this.files[0]) return;
-      readAsDataUrl(this.files[0]).then(function (dataUrl) {
+      var file = this.files[0];
+      readAsDataUrl(file).then(function (dataUrl) {
+        originalDataUrl = dataUrl;
+        originalMime = file.type || '';
         placeImage(dataUrl);
         document.getElementById('adMediaRef_' + pos).value = '';
       });
@@ -2406,6 +2419,8 @@
     var clearBtn = document.querySelector('[data-adclear="' + pos + '"]');
     if (clearBtn) {
       clearBtn.addEventListener('click', function () {
+        originalDataUrl = '';
+        originalMime = '';
         document.getElementById('adMediaRef_' + pos).value = '';
         adCropState[pos] = { x: 0, y: 0, scale: 1, loaded: false };
         img.src = '';
@@ -2421,6 +2436,7 @@
       applyBtn.addEventListener('click', function () {
         var cx = adCropState[pos];
         if (!cx || !cx.loaded) return;
+        if (originalMime === 'image/gif' && !confirm('Cropping a GIF keeps only the first frame (animation lost). Use "Use original" instead to keep it animated. Continue anyway?')) return;
         var scale = cx.scale;
         var cropW = Math.round(vs.w / scale);
         var cropH = Math.round(vs.h / scale);
@@ -2447,14 +2463,31 @@
       });
     }
 
+    var originalBtn = document.querySelector('[data-adoriginal="' + pos + '"]');
+    if (originalBtn) {
+      originalBtn.addEventListener('click', function () {
+        if (!originalDataUrl) { alert('Choose a photo/GIF file first.'); return; }
+        api('/media', { method: 'POST', admin: true, body: { kind: 'banner', data: originalDataUrl } }).then(function (r) {
+          if (!r.ok) { alert(r.error || 'Upload failed'); return; }
+          document.getElementById('adMediaRef_' + pos).value = r.ref;
+          var preview = document.getElementById('adPreview_' + pos);
+          if (preview) preview.src = mediaUrl(r.ref);
+          alert('Original file ready (' + (originalMime || 'image') + '). Click Save to publish.');
+        });
+      });
+    }
+
     var btn = document.querySelector('[data-adsave="' + pos + '"]');
     if (btn) {
       btn.addEventListener('click', function () {
         var mediaRef = document.getElementById('adMediaRef_' + pos).value.trim();
+        var linkInput = document.getElementById('adLink_' + pos);
+        var linkUrl = linkInput ? linkInput.value.trim() : '';
+        if (linkUrl && !/^https?:\/\//i.test(linkUrl)) linkUrl = 'https://' + linkUrl;
         api('/admin/ads', {
           method: 'POST',
           admin: true,
-          body: { position: pos, image_data: mediaRef, link_url: '' },
+          body: { position: pos, image_data: mediaRef, link_url: linkUrl },
         }).then(function (r) {
           if (r.ok) {
             loadAdminAds();

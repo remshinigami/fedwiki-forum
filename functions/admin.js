@@ -76,13 +76,14 @@ export async function onRequest(context) {
     return (
       '<div class="ad-admin-row">' +
       '<label>'+escHtml(pos)+'</label>' +
-      '<form method="post" action="/api/admin/ads" style="display:flex;flex:1;gap:6px;align-items:center">' +
+      '<form method="post" action="/api/admin/ads" style="display:flex;flex:1;gap:6px;align-items:center;flex-wrap:wrap">' +
       '<input type="hidden" name="position" value="'+escHtml(pos)+'">' +
-      '<input name="image_data" type="text" placeholder="image URL or media:<id>" value="'+escHtml(a&&a.image_data?a.image_data:'')+'">' +
-      '<input name="link_url" type="text" placeholder="link URL" value="'+escHtml(a&&a.link_url?a.link_url:'')+'">' +
+      '<input type="file" data-adfile="'+escHtml(pos)+'" accept="image/gif,image/png,image/jpeg,image/webp">' +
+      '<input name="image_data" id="adImg_'+escHtml(pos)+'" type="text" placeholder="uploaded media ref or image URL" value="'+escHtml(a&&a.image_data?a.image_data:'')+'">' +
+      '<input name="link_url" type="url" placeholder="redirect link — https://example.com" value="'+escHtml(a&&a.link_url?a.link_url:'')+'">' +
       '<button class="btn btn-green" style="padding:4px 10px;font-size:10px">Save</button>' +
       '</form>' +
-      (image ? '<img src="'+escHtml(image)+'" class="ad-preview" alt="preview">' : '<span class="small">empty</span>') +
+      (image ? '<img src="'+escHtml(image)+'" id="adPrev_'+escHtml(pos)+'" class="ad-preview" alt="preview">' : '<span class="small" id="adPrevWrap_'+escHtml(pos)+'">empty</span>') +
       '</div>'
     );
   }).join('');
@@ -104,7 +105,8 @@ export async function onRequest(context) {
     '</tbody></table>' +
     '<h3 style="margin:18px 0 6px">Ad slots</h3>' +
     adRows +
-    '<p class="small"><form method="post" action="/api/session/delete" style="display:inline"><button class="btn btn-red" style="padding:4px 10px">Logout</button></form></p>';
+    '<p class="small"><form method="post" action="/api/session/delete" style="display:inline"><button class="btn btn-red" style="padding:4px 10px">Logout</button></form></p>' +
+    '<script>document.querySelectorAll("[data-adfile]").forEach(function(inp){inp.addEventListener("change",function(){var f=inp.files&&inp.files[0];if(!f)return;var pos=inp.getAttribute("data-adfile");var rd=new FileReader();rd.onload=function(){fetch("/api/media",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({kind:"banner",data:rd.result})}).then(function(r){return r.json();}).then(function(j){if(!j||!j.ok){alert((j&&j.error)||"Upload failed");return;}var t=document.getElementById("adImg_"+pos);if(t)t.value=j.ref;var p=document.getElementById("adPrev_"+pos);if(!p){var w=document.getElementById("adPrevWrap_"+pos);if(w){p=document.createElement("img");p.id="adPrev_"+pos;p.className="ad-preview";w.replaceWith(p);}}if(p){p.src="/api/media/"+j.ref.slice(6);p.style.display="";}alert("Uploaded. Now set the redirect link and click Save for this slot.");}).catch(function(){alert("Upload failed");});};rd.readAsDataURL(f);});});<\/script>';
   return new Response(pageShell('Admin Panel', nav, body, crumbHtml([{ label: 'Admin' }])), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 // ---------------- shared helpers ----------------
