@@ -130,46 +130,12 @@
     );
   }
 
-  // Breadcrumb navigation
+  // Breadcrumb navigation (shared implementation lives in /chrome.js)
   function renderBreadcrumb(path) {
-    var parts = path.split('/').filter(Boolean);
-    if (parts.length === 0) return '';
-    var html = '<div class="breadcrumb">';
-    html += '<a href="/" data-link style="color:var(--link)">[ Index ]</a>';
-    if (parts.length >= 1) {
-      var crumbs = {
-        forum: { label: 'Forum', url: '/forum' },
-        pastes: { label: 'Pastes', url: '/pastes' },
-        users: { label: 'Users', url: '/users' },
-        upgrade: { label: 'Upgrade', url: '/upgrade' },
-        admin: { label: 'Admin', url: '/admin' },
-        tos: { label: 'Terms', url: '/tos' },
-        paste: { label: 'Paste', url: '/pastes' },
-        user: { label: 'User', url: '/users' },
-        gaming: { label: 'Gaming', url: '/forum/gaming' },
-        breach: { label: 'Breach', url: '/forum/breach' },
-        stealer: { label: 'Stealer', url: '/forum/stealer' },
-        new: { label: 'New Post', url: null }
-      };
-      for (var i = 0; i < parts.length; i++) {
-        var part = parts[i];
-        if (part === 'forum' && parts[i+1] && ['gaming','breach','stealer'].includes(parts[i+1])) continue; // skip double forum
-        if (crumbs[part]) {
-          html += ' &gt; ';
-          if (crumbs[part].url) {
-            html += '<a href="' + crumbs[part].url + '" data-link style="color:var(--link)">[ ' + esc(crumbs[part].label) + ' ]</a>';
-          } else {
-            html += '<span style="color:var(--text-bright)">[ ' + esc(crumbs[part].label) + ' ]</span>';
-          }
-        } else if (/^\d+$/.test(part)) {
-          // numeric ID - skip in breadcrumb, parent already shows
-        } else if (part) {
-          html += ' &gt; <span style="color:var(--text-bright)">[ ' + esc(part.charAt(0).toUpperCase() + part.slice(1)) + ' ]</span>';
-        }
-      }
-      html += '</div>';
-      return html;
+    if (window.FedChrome && window.FedChrome.renderBreadcrumb) {
+      return window.FedChrome.renderBreadcrumb(path);
     }
+    return '<div class="breadcrumb"><a href="/" data-link>[ Index ]</a></div>';
   }
 
   function readAsDataUrl(file) {
@@ -190,36 +156,6 @@
       return api('/media', { method: 'POST', body: { kind: kind, data: dataUrl } }).then(function (r) {
         if (!r.ok) throw new Error(r.error || 'Upload failed');
         return r.ref;
-      });
-    });
-  }
-
-  // ------------------------------------------------------------ ad slots
-
-  function slotId(position) {
-    return 'ad' + position.charAt(0).toUpperCase() + position.slice(1);
-  }
-
-  function renderAds() {
-    api('/ads').then(function (data) {
-      var ads = data && data.ok && data.ads ? data.ads : {};
-      ['left1', 'left2', 'right1', 'right2'].forEach(function (pos) {
-        var slot = document.getElementById(slotId(pos));
-        if (!slot) return;
-        var ad = ads[pos] || null;
-        if (ad && ad.image) {
-          slot.className = 'ad-slot';
-          var wrap = ad.link ? '<a href="' + esc(ad.link) + '" target="_blank" rel="noopener nofollow" style="display:block;width:100%">' : '';
-          var close = ad.link ? '</a>' : '';
-          slot.innerHTML =
-            wrap +
-            '<img src="' + esc(ad.image) + '" alt="Advertisement" style="display:block;width:100%;height:auto;border:0">' +
-            close;
-        } else {
-          slot.className = 'ad-slot empty';
-          slot.innerHTML =
-            '<strong>Buy 1 week</strong><br><span style="font-size:10px">15 euros</span>';
-        }
       });
     });
   }
@@ -252,11 +188,8 @@
   function route() {
     var path = location.pathname;
     setActiveNav(path);
-    // Render breadcrumb for non-home pages
-    if (path !== '/') {
-      var bc = document.getElementById('breadcrumbContainer');
-      if (bc) bc.innerHTML = renderBreadcrumb(path);
-    }
+    var bc = document.getElementById('breadcrumbContainer');
+    if (bc) bc.innerHTML = renderBreadcrumb(path);
     for (var i = 0; i < routes.length; i++) {
       var m = path.match(routes[i].re);
       if (m) {
@@ -483,10 +416,8 @@
         '<div class="stat-card"><span class="stat-number">' + (stats.forum_posts || 0) + '</span><span class="stat-label">Forum Posts</span></div>' +
         '</div>';
 
-      var breadcrumbHtml = renderBreadcrumb('/');
       view.innerHTML =
         statsHtml +
-        breadcrumbHtml +
         panel(
           'Welcome',
           '<p style="font-size:13px;color:var(--text-dim);margin-bottom:10px">' +
@@ -553,7 +484,6 @@
         rows = '<tr class="empty-row"><td colspan="5">No pastes have been posted yet.</td></tr>';
       }
       view.innerHTML =
-        renderBreadcrumb('/pastes') +
         panel(
           'All Pastes',
           '<table class="raw"><thead><tr>' +
@@ -621,7 +551,6 @@
         : '<p class="small">You must <a href="/login" data-link>log in</a> to comment.</p>';
 
       view.innerHTML =
-        renderBreadcrumb('/paste/' + id) +
         panel(
           'Paste',
           '<div class="paste-meta-line">Posted by ' +
@@ -691,7 +620,6 @@
     if (!state.user) {
       view.innerHTML = panel(
         'Add Paste',
-        renderBreadcrumb('/upload') +
         msg('warn', 'You must log in to publish a paste.') +
           '<p><a href="/login" data-link class="btn">Login</a> <a href="/register" data-link class="btn btn-grey">Register</a></p>'
       );
@@ -712,7 +640,6 @@
 
     view.innerHTML = panel(
       'Add Paste',
-      renderBreadcrumb('/upload') +
       '<div id="formMsg"></div>' +
         '<div class="form-row"><label for="pTitle">Title</label><input type="text" id="pTitle" maxlength="200"></div>' +
         '<div class="form-row"><label for="pContent">Content</label><textarea id="pContent" style="min-height:220px"></textarea></div>' +
@@ -798,7 +725,6 @@
         rows = '<tr class="empty-row"><td colspan="4">No registered users.</td></tr>';
       }
       view.innerHTML =
-        renderBreadcrumb('/users') +
         panel(
           'Registered Users',
           '<table class="raw"><thead><tr><th>Username</th><th>Role</th><th>Bio</th><th>Registered</th></tr></thead>' +
@@ -816,7 +742,6 @@
         view.innerHTML = panel('User', msg('error', data.error || 'User not found.'));
         return;
       }
-      view.innerHTML = renderBreadcrumb('/user/' + name);
       var u = data.user;
       var isSelf = state.user && state.user.username.toLowerCase() === u.username.toLowerCase();
       var isAdmin = state.user && state.user.role === 'admin';
@@ -1040,7 +965,6 @@
   function renderLogin() {
     view.innerHTML = panel(
       'Login',
-      renderBreadcrumb('/login') +
       '<div id="loginMsg"></div>' +
         '<div class="form-narrow">' +
         '<div class="form-row"><label for="lUser">Username</label><input type="text" id="lUser" autocomplete="username"></div>' +
@@ -1079,7 +1003,6 @@
   function renderRegister() {
     view.innerHTML = panel(
       'Register',
-      renderBreadcrumb('/register') +
       '<div id="regMsg"></div>' +
         '<div class="form-narrow">' +
         '<div class="form-row"><label for="rUser">Username</label><input type="text" id="rUser" maxlength="32" autocomplete="username"></div>' +
@@ -1158,7 +1081,6 @@
       }
 
       view.innerHTML =
-        renderBreadcrumb('/upgrade') +
         panel(
           'Account Upgrades',
           '<p style="font-size:13px;color:var(--text-dim);margin-bottom:12px">Paid roles unlock extra capabilities on the board. ' +
@@ -1175,7 +1097,6 @@
   function renderTos() {
     view.innerHTML = panel(
       'Terms of Service',
-      renderBreadcrumb('/tos') +
       '<p class="small" style="margin-bottom:14px"><strong>Last Updated:</strong> December 9, 2026</p>' +
       '<h2 class="tos-h">1. Acceptance of Terms</h2>' +
       '<p>By accessing or using the Fedwiki Forum (&ldquo;the Service&rdquo;), you agree to be bound by these Terms. Use of the Service is voluntary.</p>' +
@@ -1221,7 +1142,6 @@
         );
       }).join('');
       view.innerHTML =
-        renderBreadcrumb('/forum') +
         panel(
           'Forum',
           '<p class="small">Forum categories. Click a category to browse posts. Logged-in users can create new posts.</p>' +
@@ -1282,7 +1202,7 @@
 
       view.innerHTML = panel(
         'Forum / ' + esc(label),
-        renderBreadcrumb('/forum/' + category) + newPostBtn +
+        newPostBtn +
         '<div style="clear:both"></div>' +
         newPostForm +
         '<table class="raw"><thead><tr><th>Title</th><th class="author">Author</th><th class="num">Replies</th><th class="date">Date</th></tr></thead><tbody>' +
@@ -1354,7 +1274,6 @@
         : '<p class="small" style="margin-top:14px"><a href="/login" data-link>Log in</a> to comment and unlock the link.</p>';
       view.innerHTML = panel(
         esc(post.title),
-        renderBreadcrumb('/forum/' + category + '/' + id) +
         '<div class="paste-meta-line"><a href="/forum/' + esc(category) + '" data-link>« ' + esc(label) + '</a> &middot; <strong>' + esc(post.title) + '</strong> &middot; by ' + userNameCell(post.author, post.author_role, post.author_banned) + ' &middot; ' + fmtDate(post.created_at) + '</div>' +
         '<div class="paste-body" style="margin-top:10px">' + esc(post.description) + '</div>' +
         linkHtml +
@@ -1393,7 +1312,6 @@
     }
 
     view.innerHTML =
-      renderBreadcrumb('/admin') +
       panel(
         'Admin Panel',
         '<div class="admin-tabs">' +
@@ -1816,7 +1734,7 @@
         }).then(function (r) {
           if (r.ok) {
             loadAdminAds();
-            renderAds();
+            if (window.FedChrome) window.FedChrome.renderAds();
           } else {
             alert(r.error || 'Save failed');
           }
@@ -1879,166 +1797,14 @@
     });
   }
 
-  // ------------------------------------------------------------ global live chat
-
-  var chatState = {
-    enabled: false,
-    lastId: 0,
-    blockStart: 0,
-    polling: null,
-    user: null,
-  };
-
-  function toggleChat() {
-    var chat = document.getElementById('global-chat');
-    if (!chat) return;
-    if (chatState.enabled) {
-      chat.style.display = 'none';
-      chatState.enabled = false;
-      if (chatState.polling) {
-        clearInterval(chatState.polling);
-        chatState.polling = null;
-      }
-    } else {
-      chat.style.display = 'flex';
-      chatState.enabled = true;
-      chatState.user = state.user;
-      chatState.lastId = 0;
-      var body = document.getElementById('chatBody');
-      if (body) body.innerHTML = '';
-      var empty = document.getElementById('chatEmpty');
-      if (empty) empty.style.display = 'block';
-      loadChatMessages();
-      startChatPolling();
-    }
-  }
-
-  function startChatPolling() {
-    if (chatState.polling) return;
-    chatState.polling = setInterval(loadChatMessages, 3000);
-  }
-
-  function stopChatPolling() {
-    if (chatState.polling) {
-      clearInterval(chatState.polling);
-      chatState.polling = null;
-    }
-  }
-
-  function loadChatMessages() {
-    api('/chat/messages').then(function (data) {
-      if (!data || !data.ok) return;
-      var messages = data.messages || [];
-      var body = document.getElementById('chatBody');
-      var empty = document.getElementById('chatEmpty');
-      if (!body) return;
-
-      // When the 2-hour block changes, clear the chat (auto-wipe).
-      if (data.blockStart && chatState.blockStart && data.blockStart !== chatState.blockStart) {
-        body.innerHTML = '';
-        chatState.lastId = 0;
-        if (empty) empty.style.display = 'block';
-      }
-      chatState.blockStart = data.blockStart || chatState.blockStart;
-
-      if (messages.length) {
-        if (empty) empty.style.display = 'none';
-        var newMsgs = messages.filter(function (m) {
-          return m.id > chatState.lastId;
-        });
-        if (newMsgs.length) {
-          chatState.lastId = Math.max.apply(null, newMsgs.map(function (m) { return m.id; }));
-          var html = '';
-          newMsgs.forEach(function (m) {
-            html += renderChatMessage(m);
-          });
-          body.insertAdjacentHTML('beforeend', html);
-          body.scrollTop = body.scrollHeight;
-        }
-      } else if (empty && chatState.lastId === 0) {
-        empty.style.display = 'block';
-      }
-    });
-  }
-
-  function renderChatMessage(m) {
-    var roleClass = 'msg-' + (m.role || 'member');
-    var userLabel = esc(m.username || 'Anonymous');
-    var roleBadgeHtml = '';
-    if (m.role && m.role !== 'member') {
-      var labels = { officer: 'Officer', fedded: 'Fedded', swatted: 'Swatted', admin: 'Admin' };
-      roleBadgeHtml = ' <span style="font-size:9px;opacity:.7;margin-left:6px">[' + esc(labels[m.role] || m.role) + ']</span>';
-    }
-    var time = fmtDate(m.timestamp);
-    return (
-      '<div class="chat-msg ' + roleClass + '">' +
-      '<div class="msg-user">' + esc(userLabel) + roleBadgeHtml + '</div>' +
-      '<div class="msg-text">' + esc(m.message) + '</div>' +
-      '<div class="msg-time">' + esc(time) + '</div>' +
-      '</div>'
-    );
-  }
-
-  function initChatSend() {
-    var input = document.getElementById('chatInput');
-    var btn = document.getElementById('chatSendBtn');
-    if (!input || !btn) return;
-    function send() {
-      var text = input.value.trim();
-      if (!text) return;
-      btn.disabled = true;
-      api('/chat/messages', { method: 'POST', body: { message: text } }).then(function (r) {
-        btn.disabled = false;
-        input.value = '';
-        if (r.ok && r.message) {
-          var body = document.getElementById('chatBody');
-          var empty = document.getElementById('chatEmpty');
-          if (empty) empty.style.display = 'none';
-          if (body) {
-            body.insertAdjacentHTML('beforeend', renderChatMessage(r.message));
-            body.scrollTop = body.scrollHeight;
-            chatState.lastId = Math.max(chatState.lastId, r.message.id);
-          }
-        } else {
-          alert(r && r.error ? r.error : 'Send failed');
-        }
-      });
-    }
-    btn.addEventListener('click', send);
-    input.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        send();
-      }
-    });
-  }
-
-  // Add a small chat toggle button to the top nav area
-  function addChatToggle() {
-    var nav = document.querySelector('.top-nav');
-    if (!nav) return;
-    var existing = document.getElementById('chatToggleBtn');
-    if (existing) return;
-    var btn = document.createElement('a');
-    btn.id = 'chatToggleBtn';
-    btn.href = '#';
-    btn.className = 'navlink';
-    btn.style.marginLeft = '8px';
-    btn.textContent = 'Chat';
-    btn.addEventListener('click', function (e) {
-      e.preventDefault();
-      toggleChat();
-    });
-    nav.appendChild(btn);
-  }
-
   // ------------------------------------------------------------ boot
 
   function boot() {
     renderAccount();
-    renderAds();
-    addChatToggle();
-    initChatSend();
+    if (window.FedChrome) {
+      window.FedChrome.renderAds();
+      window.FedChrome.renderWidgets();
+    }
     api('/session').then(function (r) {
       state.user = r && r.ok ? r.user : null;
       renderAccount();

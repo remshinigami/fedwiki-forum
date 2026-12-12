@@ -9,7 +9,7 @@
 </head>
 <body>
 
-<!-- Top bar: centered logo/banner + nav buttons -->
+<!-- Top bar: centered logo + centered nav bar -->
 <div class="top-bar">
   <div class="top-inner">
     <a href="/" data-link class="top-logo"><img src="/logo.png" alt="Fedwiki Forum"></a>
@@ -29,7 +29,7 @@
 </div>
 
 <div class="page">
-  <!-- Left sidebar: widgets (Server Status, Top Operatives, Recent Dispatches) -->
+  <!-- Left sidebar: widgets (Server Status, Top Operatives, Recent Dispatches), then ad slots -->
   <aside class="ad-sidebar left" id="adLeft" aria-label="Left sidebar widgets">
     <div class="sidebar-widget">
       <div class="widget-head">Server Status</div>
@@ -38,7 +38,7 @@
           <div class="status-dot"></div>
           <span>Online</span>
         </div>
-        <div class="widget-meta" id="serverUptime">Uptime: —</div>
+        <div class="widget-meta" id="serverUptime">Loading…</div>
       </div>
     </div>
 
@@ -60,46 +60,41 @@
       </div>
     </div>
 
-    <!-- Legacy ad slots kept below widgets -->
-    <div class="ad-slot" id="adLeft1" data-position="left1"></div>
-    <div class="ad-slot" id="adLeft2" data-position="left2"></div>
+    <div class="ad-slot" id="adLeft1" data-position="left1">
+      <div class="sponsored-label">SPONSORED</div>
+      <div class="ad-slot-inner" id="adLeft1Inner"></div>
+    </div>
+    <div class="ad-slot" id="adLeft2" data-position="left2">
+      <div class="sponsored-label">SPONSORED</div>
+      <div class="ad-slot-inner" id="adLeft2Inner"></div>
+    </div>
   </aside>
 
-  <main id="view" class="content">
-    <div class="panel"><div class="panel-head">Loading</div><div class="panel-body">Please wait...</div></div>
-  </main>
+  <!-- Center column: breadcrumb at top, then page content -->
+  <div id="breadcrumbContainer"></div>
+  <main id="view" class="content"></main>
 
-  <!-- Right sidebar: widgets + ad slots -->
+  <!-- Right sidebar: premium sponsor ad slots -->
   <aside class="ad-sidebar right" id="adRight" aria-label="Right sidebar widgets">
-    <div class="ad-slot" id="adRight1" data-position="right1"></div>
-    <div class="ad-slot" id="adRight2" data-position="right2"></div>
+    <div class="ad-slot" id="adRight1" data-position="right1">
+      <div class="sponsored-label">SPONSORED</div>
+      <div class="ad-slot-inner" id="adRight1Inner"></div>
+    </div>
+    <div class="ad-slot" id="adRight2" data-position="right2">
+      <div class="sponsored-label">SPONSORED</div>
+      <div class="ad-slot-inner" id="adRight2Inner"></div>
+    </div>
   </aside>
 </div>
-
-<!-- Breadcrumb container (injected by the router above the page content) -->
-<div id="breadcrumbContainer" style="max-width:1300px;margin:0 auto 6px;padding:0 20px;"></div>
 
 <footer class="footer">
-  <p>Fedwiki Forum &middot; All content posted here is subject to the <a href="/tos" class="navlink">Terms of Service</a>.</p>
+  <p>Fedwiki Forum &middot; All content posted here is subject to the <a href="/tos" data-link>Terms of Service</a>.</p>
 </footer>
 
-<!-- Global Live Chat — fixed bottom-right panel -->
-<div id="global-chat" style="display:none">
-  <div class="chat-head">
-    <span>Global Live Chat</span>
-    <span class="small" id="chatReset">Resets every 2 hours (UTC)</span>
-  </div>
-  <div class="chat-body" id="chatBody">
-    <div class="chat-empty" id="chatEmpty">No messages yet. Say something!</div>
-  </div>
-  <div class="chat-input">
-    <input type="text" id="chatInput" placeholder="Type a message…" maxlength="500">
-    <button class="btn btn-3d btn-green" id="chatSendBtn">Send</button>
-  </div>
-</div>
-
 <script src="/crypto.js"></script>
+<script src="/chrome.js"></script>
 <script src="/app.js"></script>
+<script>document.addEventListener('contextmenu',e=>e.preventDefault());</script>
 <script>document.addEventListener('contextmenu',e=>e.preventDefault());</script>
 </body>
 </html>

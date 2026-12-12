@@ -663,17 +663,45 @@ export async function onRequest(context) {
 
     // ---- stats ----
     if (path === '/stats' && method === 'GET') {
-      const [users, pastes, forumPosts] = await Promise.all([
+      const [users, pastes, forumPosts, oldest] = await Promise.all([
         env.DB.prepare('SELECT COUNT(*) as c FROM users').first(),
         env.DB.prepare('SELECT COUNT(*) as c FROM pastes WHERE is_private = 0').first(),
         env.DB.prepare('SELECT COUNT(*) as c FROM forum_posts').first(),
+        env.DB.prepare('SELECT MIN(created_at) as t FROM users').first(),
       ]);
       return json({
         ok: true,
         users: users?.c || 0,
         pastes: pastes?.c || 0,
         forum_posts: forumPosts?.c || 0,
+        since: oldest?.t || null,
       });
+    }
+
+    // ---- sidebar widgets ----
+    if (path === '/widgets/operatives' && method === 'GET') {
+      const { results } = await env.DB.prepare(
+        `SELECT u.username, u.role,
+                (SELECT COUNT(*) FROM pastes p WHERE p.author = u.username) AS paste_count,
+                (SELECT COUNT(*) FROM comments c WHERE c.author = u.username) AS comment_count,
+                (SELECT COUNT(*) FROM forum_posts fp WHERE fp.author = u.username) AS forum_count
+         FROM users u
+         WHERE u.banned = 0
+         ORDER BY (paste_count + comment_count + forum_count) DESC, u.created_at ASC
+         LIMIT 8`
+      ).all();
+      return json({ ok: true, operatives: results || [] });
+    }
+
+    if (path === '/widgets/dispatches' && method === 'GET') {
+      const { results } = await env.DB.prepare(
+        `SELECT fp.id, fp.title, fp.author, fp.category, fp.created_at,
+                u.role AS author_role, u.banned AS author_banned,
+                (SELECT COUNT(*) FROM forum_comments fc WHERE fc.post_id = fp.id) AS comment_count
+         FROM forum_posts fp LEFT JOIN users u ON u.username = fp.author
+         ORDER BY fp.created_at DESC LIMIT 8`
+      ).all();
+      return json({ ok: true, dispatches: results || [] });
     }
 
     // ---- global live chat ----

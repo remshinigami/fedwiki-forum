@@ -1,5 +1,6 @@
 // Fedwiki Forum - Server-side rendered pastes list (GET /pastes)
 // Queries D1 directly instead of the client calling /api/pastes.
+import { pageShell, navBar, crumbHtml } from '../shared/shell.js';
 export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -20,7 +21,7 @@ export async function onRequest(context) {
   const total = countRes?.total || 0;
   const totalPages = Math.ceil(total / perPage);
 
-  const nav = await renderNav(env, request);
+  const nav = navBar(await currentUser(env, request));
   const rows = (results || []).map(p => {
     const pinned = p.pinned && (!p.pin_until || p.pin_until > now) ? ' <span class="pinned-flag">Pinned</span>' : '';
     const priv = p.is_private ? ' <span class="private-flag">Private</span>' : '';
@@ -43,7 +44,8 @@ export async function onRequest(context) {
     '<th class="num">Views</th><th class="num">Comments</th><th>Title</th><th>Author</th><th>Date Added</th>' +
     '</tr></thead><tbody>' + (rows || '<tr class="empty-row"><td colspan="5">No pastes have been posted yet.</td></tr>') +
     '</tbody></table>' +
-    renderPagination(page, totalPages)
+    renderPagination(page, totalPages),
+    crumbHtml([{ label: 'Pastes' }])
   );
 
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
@@ -84,61 +86,6 @@ async function currentUser(env, request) {
   const res = await env.DB.prepare('SELECT * FROM users WHERE token = ?').bind(decodeURIComponent(match[1])).first();
   if (!res || res.banned) return null;
   return res;
-}
-
-async function renderNav(env, request) {
-  const user = await currentUser(env, request);
-  let account = '';
-  let profile = '';
-  if (user) {
-    const roleBadgeHtml = (user.role && user.role !== 'member')
-      ? ' <span class="role-tag role-' + escHtml(user.role) + '">[' + escHtml({officer:'Officer',fedded:'Fedded',swatted:'Swatted',admin:'Admin'}[user.role] || user.role) + ']</span>'
-      : '';
-    account = 'Logged in as <span class="username"><a href="/user/' + encodeURIComponent(user.username) + '">' + escHtml(user.username) + '</a></span>' + roleBadgeHtml + ' ' +
-      '<span class="navsep">|</span> <a href="/logout">Logout</a>';
-    profile = '<a href="/user/' + encodeURIComponent(user.username) + '" class="navlink profile-link">Profile</a>';
-  } else {
-    account = '<a href="/login">Login</a> <span class="navsep">|</span> <a href="/register">Register</a>';
-  }
-  const adminLink = (user && user.role === 'admin')
-    ? '<a href="/admin" class="navlink admin-link">Admin</a> <span class="navsep">|</span> '
-    : '';
-  return (
-    '<div class="top-bar">' +
-    '<div class="top-inner">' +
-    '<a href="/" class="top-logo"><img src="/logo.png" alt="Fedwiki Forum"></a>' +
-    '<nav class="top-nav">' +
-    '<a href="/" class="navlink" style="text-decoration:none;color:inherit">Home</a> ' +
-    '<a href="/pastes" class="navlink">Pastes</a> ' +
-    '<a href="/forum" class="navlink">Forum</a> ' +
-    '<a href="/users" class="navlink">Users</a> ' +
-    '<a href="/upgrade" class="navlink">Upgrade</a> ' +
-    '<a href="/tos" class="navlink">Terms of Service</a> ' +
-    profile + ' ' +
-    adminLink + account +
-    '</nav>' +
-    '</div>' +
-    '</div>'
-  );
-}
-
-function pageShell(title, nav, body) {
-  return (
-    '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
-    '<title>' + escHtml(title) + ' - Fedwiki Forum</title>' +
-    '<link rel="stylesheet" href="/styles.css"></head><body>' +
-    nav +
-    '<div class="page">' +
-    '<aside class="ad-sidebar left" id="adLeft"><div class="ad-slot" id="adLeft1" data-position="left1"></div><div class="ad-slot" id="adLeft2" data-position="left2"></div></aside>' +
-    '<main id="view" class="content">' +
-    '<div class="panel"><div class="panel-head">' + escHtml(title) + '</div><div class="panel-body">' + body + '</div></div>' +
-    '</main>' +
-    '<aside class="ad-sidebar right" id="adRight"><div class="ad-slot" id="adRight1" data-position="right1"></div><div class="ad-slot" id="adRight2" data-position="right2"></div></aside>' +
-    '</div>' +
-    '<footer class="footer"><p>Fedwiki Forum &middot; <a href="/tos">Terms of Service</a></p></footer>' +
-    '<script>document.addEventListener("contextmenu",e=>e.preventDefault())</script>' +
-    '</body></html>'
-  );
 }
 
 function renderPagination(page, totalPages) {
