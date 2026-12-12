@@ -948,7 +948,7 @@
 
       var sellerAvatar = seller.pfp
         ? '<img src="' + esc(profileImg(seller.pfp)) + '" alt="" style="width:44px;height:44px;border-radius:8px;object-fit:cover">'
-        : '<span style="width:44px;height:44px;border-radius:8px;background:#262626;display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:#fff;font-size:18px">' + esc((s.seller || '?').charAt(0).toUpperCase()) + '</span>';
+        : '<span style="width:44px;height:44px;border-radius:8px;background:#171717;display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:#fff;font-size:18px">' + esc((s.seller || '?').charAt(0).toUpperCase()) + '</span>';
 
       var followSellerBtn = '';
       if (state.user && !isMine) {
@@ -982,7 +982,7 @@
       var reviewForm = '';
       if (state.user && !isMine) {
         reviewForm =
-          '<div style="border-top:1px solid #1e1e1e;margin-top:14px;padding-top:14px">' +
+          '<div style="border-top:1px solid #121212;margin-top:14px;padding-top:14px">' +
           '<div class="small" style="margin-bottom:6px">Your rating</div>' +
           '<div class="star-input" id="starInput">' +
           [1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-star="' + n + '">★</button>'; }).join('') +
@@ -1015,7 +1015,7 @@
       }
 
       var commentForm = state.user
-        ? '<div style="border-top:1px solid #1e1e1e;margin-top:14px;padding-top:14px">' +
+        ? '<div style="border-top:1px solid #121212;margin-top:14px;padding-top:14px">' +
           '<div id="commentMsg"></div>' +
           '<div class="form-row"><textarea id="commentBody" maxlength="1000" rows="3" placeholder="Ask the seller a question..."></textarea></div>' +
           '<div class="btn-row"><button class="btn btn-grey" id="commentSubmit" type="button">Post comment</button></div></div>'
@@ -1037,7 +1037,7 @@
       var manageArea = '';
       if (canManage) {
         manageArea =
-          '<div style="border-top:1px solid #1e1e1e;margin-top:16px;padding-top:14px">' +
+          '<div style="border-top:1px solid #121212;margin-top:16px;padding-top:14px">' +
           '<button class="btn btn-grey" id="svcEditToggle" type="button" style="width:100%">Edit service</button>' +
           '<div id="svcEditWrap" style="display:none;margin-top:12px">' +
           '<div id="svcEditMsg"></div>' +
@@ -1059,7 +1059,7 @@
         '<div class="svc-detail">' +
         '<div>' +
         '<div class="svc-hero">' + hero + '</div>' +
-        panel('Description', '<div style="font-size:14px;color:#d6d6d6;white-space:pre-wrap;word-break:break-word">' + esc(s.description) + '</div>') +
+        panel('Description', '<div style="font-size:14px;color:#808080;white-space:pre-wrap;word-break:break-word">' + esc(s.description) + '</div>') +
         panel('Reviews',
           '<div class="rating-summary"><span class="rating-big">' + (rating.avg == null ? '-' : rating.avg) + '</span>' +
           '<span>' + starsHtml(rating.avg, true) + '<div class="small" style="margin-top:4px">' + rating.count + ' review' + (rating.count === 1 ? '' : 's') + '</div></span>' +
@@ -1387,7 +1387,7 @@
         '<div id="ptab-overview" style="margin-top:16px">' +
         '<div class="prof-cols">' +
         '<div>' +
-        '<div class="mini-card"><h4>About</h4><div style="font-size:13.5px;color:#cfcfcf;white-space:pre-wrap;word-break:break-word">' + esc(u.bio || 'No bio provided.') + '</div></div>' +
+        '<div class="mini-card"><h4>About</h4><div style="font-size:13.5px;color:#7c7c7c;white-space:pre-wrap;word-break:break-word">' + esc(u.bio || 'No bio provided.') + '</div></div>' +
         '<div class="mini-card"><h4>Details</h4>' +
         '<div class="kv"><span class="k">Joined</span><span class="v">' + fmtDate(u.created_at) + '</span></div>' +
         '<div class="kv"><span class="k">Role</span><span class="v">' + esc(roleLabels[u.role] || u.role || 'Member') + '</span></div>' +
@@ -1452,8 +1452,8 @@
           var rows = r.users.map(function (x) {
             var av = x.pfp
               ? '<img src="' + esc(profileImg(x.pfp)) + '" alt="" style="width:28px;height:28px;border-radius:6px;object-fit:cover">'
-              : '<span style="width:28px;height:28px;border-radius:6px;background:#262626;display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:#fff">' + esc((x.username || '?').charAt(0).toUpperCase()) + '</span>';
-            return '<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #1a1a1a">' + av +
+              : '<span style="width:28px;height:28px;border-radius:6px;background:#171717;display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:#fff">' + esc((x.username || '?').charAt(0).toUpperCase()) + '</span>';
+            return '<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #101010">' + av +
               '<span>' + userNameCell(x.username, x.role, x.banned) + '</span>' +
               '<span class="small" style="margin-left:auto">' + fmtDate(x.created_at) + '</span></div>';
           }).join('');
@@ -2296,7 +2296,7 @@
           '<span style="width:100px;font-size:11px;font-weight:bold;color:var(--text-bright);text-transform:uppercase">' +
           esc(labels[pos]) +
           '</span>' +
-          '<div style="width:140px;height:260px;border:1px solid var(--border);background:#080808;overflow:hidden;position:relative;flex:0 0 auto" id="adViewport_' + pos + '">' +
+          '<div style="width:140px;height:260px;border:1px solid var(--border);background:#050505;overflow:hidden;position:relative;flex:0 0 auto" id="adViewport_' + pos + '">' +
           '<img class="ad-crop-image" id="adCropImg_' + pos + '" src="' + (src ? esc(src) : '') + '" style="' + imgStyle + '">' +
           '</div>' +
           preview +
