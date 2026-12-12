@@ -1,9 +1,10 @@
 /* ============================================================
    Fedwiki Forum - shared page chrome
-   Ad slots, sidebar widgets, breadcrumbs and the global live
-   chat. Loaded by both the SPA shell (index.html) and the
-   server-rendered Pages Functions, so every page gets the same
-   premium dashboard layout.
+   Sidebar profile/points widget, sponsor banners, home
+   widgets (Top Operatives, Recent Dispatches), breadcrumbs
+   and the Global Live Chat docked in the left sidebar.
+   Loaded by both the SPA shell (index.html) and the
+   server-rendered Pages Functions.
    ============================================================ */
 
 (function () {
@@ -69,50 +70,117 @@
       });
   }
 
-  // ------------------------------------------------------------ ad slots
+  // ------------------------------------------------------------ sidebar profile + points
 
-  function slotId(position) {
-    return 'ad' + position.charAt(0).toUpperCase() + position.slice(1);
+  var ROLE_LABELS = { officer: 'Officer', fedded: 'Fedded', swatted: 'Swatted', admin: 'Admin' };
+
+  function roleBadge(role) {
+    if (!role || role === 'member') return '';
+    return ' <span class="role-tag role-' + esc(role) + '">' + esc('[' + (ROLE_LABELS[role] || role) + ']') + '</span>';
   }
+
+  function avatarHtml(user) {
+    var pfp = user && user.pfp ? String(user.pfp) : '';
+    if (pfp) {
+      return '<div class="side-avatar"><img src="' + esc(pfp) + '" alt=""></div>';
+    }
+    var initial = user && user.username ? String(user.username).charAt(0).toUpperCase() : '?';
+    return '<div class="side-avatar">' + esc(initial) + '</div>';
+  }
+
+  function renderSidebarProfile(user) {
+    var box = document.getElementById('sidebarProfile');
+    if (!box) return;
+    box.removeAttribute('data-rendered');
+    if (user) {
+      var pts = user.points || 0;
+      box.innerHTML =
+        '<div class="profile-row">' +
+        avatarHtml(user) +
+        '<div class="p-info">' +
+        '<div class="p-name"><a href="/user/' + encodeURIComponent(user.username) + '" data-link>' + esc(user.username) + '</a>' + roleBadge(user.role) + '</div>' +
+        '<div class="p-sub"><span class="points-pill"><span class="gem">◆</span>' + pts + ' pts</span></div>' +
+        '</div></div>' +
+        '<div class="p-actions"><a href="/" data-logout class="btn btn-grey">Logout</a></div>';
+    } else {
+      box.innerHTML =
+        '<div class="profile-row">' +
+        '<div class="side-avatar">?</div>' +
+        '<div class="p-info">' +
+        '<div class="p-name">Guest</div>' +
+        '<div class="p-sub">Not logged in</div>' +
+        '</div></div>' +
+        '<div class="p-actions">' +
+        '<a href="/login" data-link class="btn btn-gold">Login</a>' +
+        '<a href="/register" data-link class="btn btn-grey">Register</a>' +
+        '</div>';
+    }
+  }
+
+  function refreshSidebarProfile() {
+    return api('/session').then(function (r) {
+      var u = r && r.ok ? r.user : null;
+      renderSidebarProfile(u);
+      return u;
+    }).catch(function () {
+      return null;
+    });
+  }
+
+  function pointsToast(n) {
+    if (!n) return;
+    var old = document.querySelector('.points-toast');
+    if (old) old.parentNode.removeChild(old);
+    var t = document.createElement('div');
+    t.className = 'points-toast';
+    t.textContent = '+' + n + (n === 1 ? ' point' : ' points') + ' ◆';
+    document.body.appendChild(t);
+    setTimeout(function () {
+      if (t.parentNode) t.parentNode.removeChild(t);
+    }, 2600);
+  }
+
+  // ------------------------------------------------------------ sponsor banners (bottom of main)
 
   function renderAds() {
     api('/ads').then(function (data) {
       var ads = data && data.ok && data.ads ? data.ads : {};
-      ['left1', 'left2', 'right1', 'right2'].forEach(function (pos) {
-        var slot = document.getElementById(slotId(pos));
+      var slots = [
+        { el: 'adBottom1', pos: 'left1' },
+        { el: 'adBottom2', pos: 'right1' },
+        { el: 'adLeft1', pos: 'left1' },
+        { el: 'adLeft2', pos: 'left2' },
+        { el: 'adRight1', pos: 'right1' },
+        { el: 'adRight2', pos: 'right2' },
+      ];
+      slots.forEach(function (s) {
+        var slot = document.getElementById(s.el);
         if (!slot) return;
-        var inner = document.getElementById(slotId(pos) + 'Inner');
-        var ad = ads[pos] || null;
+        var inner = document.getElementById(s.el + 'Inner');
+        if (!inner) return;
+        var ad = ads[s.pos] || null;
         if (ad && ad.image) {
-          slot.className = 'ad-slot';
+          slot.className = slot.className.replace(/\bempty\b/g, '').trim() || 'ad-banner';
           var wrap = ad.link
-            ? '<a href="' + esc(ad.link) + '" target="_blank" rel="noopener nofollow" style="display:block;width:100%">'
+            ? '<a href="' + esc(ad.link) + '" target="_blank" rel="noopener nofollow" style="display:block">'
             : '';
           var close = ad.link ? '</a>' : '';
-          if (inner) {
-            inner.innerHTML =
-              wrap +
-              '<img src="' + esc(ad.image) + '" alt="Advertisement" style="display:block;width:100%;height:auto;border:0">' +
-              close;
-          }
+          inner.innerHTML =
+            wrap +
+            '<img src="' + esc(ad.image) + '" alt="Advertisement">' +
+            close;
         } else {
-          slot.className = 'ad-slot empty';
-          if (inner) {
-            inner.innerHTML =
-              '<strong>Buy 1 week</strong><br><span style="font-size:10px">15 euros</span>';
+          if (slot.className.indexOf('ad-banner') !== -1 || slot.className.indexOf('empty') === -1) {
+            slot.classList.add('empty');
           }
+          inner.innerHTML =
+            '<strong>Buy 1 week</strong> <span>15 euros — contact an admin</span>';
         }
       });
     });
   }
 
-  // ------------------------------------------------------------ sidebar widgets
-
-  function roleBadge(role) {
-    if (!role || role === 'member') return '';
-    var labels = { officer: '[Officer]', fedded: '[Fedded]', swatted: '[Swatted]', admin: '[Admin]' };
-    return ' <span class="role-tag role-' + esc(role) + '">' + esc(labels[role] || role) + '</span>';
-  }
+  // ------------------------------------------------------------ home widgets (backend-fed)
 
   function userNameCell(username, role) {
     return (
@@ -134,12 +202,13 @@
       }
       list.innerHTML = rows
         .map(function (u) {
-          var score =
+          var activity =
             (u.paste_count || 0) + (u.comment_count || 0) + (u.forum_count || 0);
+          var pts = typeof u.points === 'number' ? u.points : activity;
           return (
             '<li>' +
             '<span>' + userNameCell(u.username, u.role) + '</span>' +
-            '<span class="widget-value">' + score + ' pts</span>' +
+            '<span class="widget-value">' + pts + ' pts</span>' +
             '</li>'
           );
         })
@@ -229,7 +298,7 @@
     } else if (head === 'users') {
       trail.push({ label: 'Users', url: null });
     } else if (head === 'upgrade') {
-      trail.push({ label: 'Upgrade', url: null });
+      trail.push({ label: 'Quests', url: null });
     } else if (head === 'admin') {
       trail.push({ label: 'Admin', url: null });
     } else if (head === 'tos') {
@@ -270,10 +339,10 @@
     bc.innerHTML = renderBreadcrumb(location.pathname);
   }
 
-  // ------------------------------------------------------------ global live chat
+  // ------------------------------------------------------------ global live chat (sidebar dock)
 
   var chatState = {
-    enabled: false,
+    enabled: true,
     lastId: 0,
     blockStart: 0,
     polling: null,
@@ -281,31 +350,31 @@
 
   function chatShell() {
     if (document.getElementById('global-chat')) return;
+    var host = document.getElementById('sidebarChat');
+    if (!host) return;
     var wrap = document.createElement('div');
     wrap.id = 'global-chat';
-    wrap.style.display = 'none';
     wrap.innerHTML =
       '<div class="chat-head">' +
-      '<span>Global Live Chat</span>' +
-      '<span class="small">Resets every 2 hours (UTC)</span>' +
+      '<span><span class="chat-dot">●</span> Global Live Chat</span>' +
+      '<span class="small">2h reset</span>' +
       '</div>' +
       '<div class="chat-body" id="chatBody">' +
       '<div class="chat-empty" id="chatEmpty">No messages yet. Say something!</div>' +
       '</div>' +
       '<div class="chat-input">' +
       '<input type="text" id="chatInput" placeholder="Type a message…" maxlength="500">' +
-      '<button class="btn btn-3d btn-green" id="chatSendBtn">Send</button>' +
+      '<button class="btn btn-green" id="chatSendBtn">Send</button>' +
       '</div>';
-    document.body.appendChild(wrap);
+    host.appendChild(wrap);
   }
 
   function renderChatMessage(m) {
     var roleClass = 'msg-' + (m.role || 'member');
     var roleBadgeHtml = '';
     if (m.role && m.role !== 'member') {
-      var labels = { officer: 'Officer', fedded: 'Fedded', swatted: 'Swatted', admin: 'Admin' };
       roleBadgeHtml =
-        ' <span style="font-size:9px;opacity:.7;margin-left:6px">[' + esc(labels[m.role] || m.role) + ']</span>';
+        ' <span style="font-size:9px;opacity:.75;margin-left:6px">[' + esc(ROLE_LABELS[m.role] || m.role) + ']</span>';
     }
     return (
       '<div class="chat-msg ' + roleClass + '">' +
@@ -357,6 +426,11 @@
     });
   }
 
+  function startChatPolling() {
+    loadChatMessages();
+    if (!chatState.polling) chatState.polling = setInterval(loadChatMessages, 3000);
+  }
+
   function toggleChat() {
     var chat = document.getElementById('global-chat');
     if (!chat) return;
@@ -375,8 +449,7 @@
       if (body) body.innerHTML = '';
       var empty = document.getElementById('chatEmpty');
       if (empty) empty.style.display = 'block';
-      loadChatMessages();
-      if (!chatState.polling) chatState.polling = setInterval(loadChatMessages, 3000);
+      startChatPolling();
     }
   }
 
@@ -414,20 +487,14 @@
     });
   }
 
-  function addChatToggle() {
-    var nav = document.querySelector('.top-nav');
-    if (!nav) return;
-    if (document.getElementById('chatToggleBtn')) return;
-    var btn = document.createElement('a');
-    btn.id = 'chatToggleBtn';
-    btn.href = '#';
-    btn.className = 'navlink';
-    btn.textContent = 'Chat';
+  function initChatToggle() {
+    var btn = document.getElementById('chatToggleBtn');
+    if (!btn || btn.getAttribute('data-bound')) return;
+    btn.setAttribute('data-bound', '1');
     btn.addEventListener('click', function (e) {
       e.preventDefault();
       toggleChat();
     });
-    nav.appendChild(btn);
   }
 
   // ------------------------------------------------------------ logout
@@ -452,12 +519,19 @@
 
   function boot() {
     renderAds();
-    renderWidgets();
+    renderServerStatus();
     renderBreadcrumbForLocation();
     chatShell();
-    addChatToggle();
+    initChatToggle();
     initChatSend();
+    startChatPolling();
     initLogout();
+    // Server-rendered pages already have their profile widget; only fill
+    // it from the session when the shell left it empty (SPA / static pages).
+    var box = document.getElementById('sidebarProfile');
+    if (box && box.getAttribute('data-rendered') !== 'server') {
+      refreshSidebarProfile();
+    }
   }
 
   window.FedChrome = {
@@ -468,6 +542,9 @@
     renderBreadcrumb: renderBreadcrumb,
     renderBreadcrumbForLocation: renderBreadcrumbForLocation,
     toggleChat: toggleChat,
+    renderSidebarProfile: renderSidebarProfile,
+    refreshSidebarProfile: refreshSidebarProfile,
+    pointsToast: pointsToast,
   };
 
   if (document.readyState === 'loading') {

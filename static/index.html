@@ -9,92 +9,63 @@
 </head>
 <body>
 
-<!-- Top bar: centered logo + centered nav bar -->
-<div class="top-bar">
-  <div class="top-inner">
-    <a href="/" data-link class="top-logo"><img src="/logo.png" alt="Fedwiki Forum"></a>
-    <nav class="top-nav">
-      <a href="/" data-link data-nav="/" class="navlink">Home</a>
-      <a href="/pastes" data-link data-nav="/pastes" class="navlink">Pastes</a>
-      <a href="/forum" data-link data-nav="/forum" class="navlink">Forum</a>
-      <a href="/users" data-link data-nav="/users" class="navlink">Users</a>
-      <a href="/upgrade" data-link data-nav="/upgrade" class="navlink">Upgrade</a>
-      <a href="/tos" data-link data-nav="/tos" class="navlink">Terms of Service</a>
-      <a href="#" id="navProfile" data-link class="navlink profile-link" style="display:none">Profile</a>
-      <a href="/admin" data-link data-nav="/admin" class="navlink admin-link">Admin</a>
-      <span class="navsep">|</span>
-      <span id="navAccount" class="navaccount"></span>
+<div class="app">
+  <!-- Left sidebar dashboard: logo, vertical nav, chat dock, profile widget -->
+  <aside class="sidebar" id="sidebar" aria-label="Sidebar">
+    <a href="/" data-link class="side-logo"><img src="/logo.png" alt="Fedwiki Forum"></a>
+
+    <nav class="side-nav">
+      <a href="/" data-link data-nav="/" class="side-link"><span class="ico">⌂</span>Home</a>
+      <a href="/pastes" data-link data-nav="/pastes" class="side-link"><span class="ico">▤</span>Pastes</a>
+      <a href="/forum" data-link data-nav="/forum" class="side-link"><span class="ico">▣</span>Forum</a>
+      <a href="/users" data-link data-nav="/users" class="side-link"><span class="ico">♟</span>Users</a>
+      <a href="/upgrade" data-link data-nav="/upgrade" class="side-link"><span class="ico">◆</span>Upgrades</a>
+      <a href="#" id="navProfile" data-link class="side-link" style="display:none"><span class="ico">◉</span>Profile</a>
+      <a href="/admin" data-link data-nav="/admin" class="side-link admin-link"><span class="ico">★</span>Admin</a>
+      <a href="#" id="chatToggleBtn" class="side-link"><span class="ico">◍</span>Live Chat</a>
+      <a href="/tos" data-link data-nav="/tos" class="side-link"><span class="ico">§</span>Terms</a>
     </nav>
+
+    <div class="server-mini">
+      <div class="server-status">
+        <div class="status-dot"></div>
+        <span>Server Online</span>
+      </div>
+      <div class="widget-meta" id="serverUptime">Loading…</div>
+    </div>
+
+    <div class="side-spacer"></div>
+
+    <div id="sidebarChat" aria-label="Global live chat"></div>
+
+    <div class="side-profile" id="sidebarProfile"></div>
+  </aside>
+
+  <!-- Main content (scrollable) -->
+  <div class="main" id="mainScroll">
+    <div class="main-inner">
+      <div id="breadcrumbContainer"></div>
+      <main id="view" class="content"></main>
+
+      <div class="ad-banner empty" id="adBottom1" data-position="left1">
+        <div class="sponsored-label">Sponsored</div>
+        <div class="ad-slot-inner" id="adBottom1Inner"></div>
+      </div>
+      <div class="ad-banner empty" id="adBottom2" data-position="right1">
+        <div class="sponsored-label">Sponsored</div>
+        <div class="ad-slot-inner" id="adBottom2Inner"></div>
+      </div>
+
+      <footer class="footer">
+        <p>Fedwiki Forum &middot; All content posted here is subject to the <a href="/tos" data-link>Terms of Service</a>.</p>
+      </footer>
+    </div>
   </div>
 </div>
-
-<div class="page">
-  <!-- Left sidebar: widgets (Server Status, Top Operatives, Recent Dispatches), then ad slots -->
-  <aside class="ad-sidebar left" id="adLeft" aria-label="Left sidebar widgets">
-    <div class="sidebar-widget">
-      <div class="widget-head">Server Status</div>
-      <div class="widget-body">
-        <div class="server-status">
-          <div class="status-dot"></div>
-          <span>Online</span>
-        </div>
-        <div class="widget-meta" id="serverUptime">Loading…</div>
-      </div>
-    </div>
-
-    <div class="sidebar-widget">
-      <div class="widget-head">Top Operatives</div>
-      <div class="widget-body">
-        <ul class="widget-list" id="topOperatives">
-          <li><em>Loading…</em></li>
-        </ul>
-      </div>
-    </div>
-
-    <div class="sidebar-widget">
-      <div class="widget-head">Recent Dispatches</div>
-      <div class="widget-body">
-        <ul class="widget-list" id="recentDispatches">
-          <li><em>Loading…</em></li>
-        </ul>
-      </div>
-    </div>
-
-    <div class="ad-slot" id="adLeft1" data-position="left1">
-      <div class="sponsored-label">SPONSORED</div>
-      <div class="ad-slot-inner" id="adLeft1Inner"></div>
-    </div>
-    <div class="ad-slot" id="adLeft2" data-position="left2">
-      <div class="sponsored-label">SPONSORED</div>
-      <div class="ad-slot-inner" id="adLeft2Inner"></div>
-    </div>
-  </aside>
-
-  <!-- Center column: breadcrumb at top, then page content -->
-  <div id="breadcrumbContainer"></div>
-  <main id="view" class="content"></main>
-
-  <!-- Right sidebar: premium sponsor ad slots -->
-  <aside class="ad-sidebar right" id="adRight" aria-label="Right sidebar widgets">
-    <div class="ad-slot" id="adRight1" data-position="right1">
-      <div class="sponsored-label">SPONSORED</div>
-      <div class="ad-slot-inner" id="adRight1Inner"></div>
-    </div>
-    <div class="ad-slot" id="adRight2" data-position="right2">
-      <div class="sponsored-label">SPONSORED</div>
-      <div class="ad-slot-inner" id="adRight2Inner"></div>
-    </div>
-  </aside>
-</div>
-
-<footer class="footer">
-  <p>Fedwiki Forum &middot; All content posted here is subject to the <a href="/tos" data-link>Terms of Service</a>.</p>
-</footer>
 
 <script src="/crypto.js"></script>
 <script src="/chrome.js"></script>
 <script src="/app.js"></script>
-<script>document.addEventListener('contextmenu',e=>e.preventDefault());</script>
 <script>document.addEventListener('contextmenu',e=>e.preventDefault());</script>
 </body>
 </html>

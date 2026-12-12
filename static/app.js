@@ -202,7 +202,7 @@
   }
 
   function setActiveNav(path) {
-    var links = document.querySelectorAll('.navlink[data-nav]');
+    var links = document.querySelectorAll('.side-link[data-nav]');
     var active = path === '/' ? '/' : path.split('/')[1];
     for (var i = 0; i < links.length; i++) {
       var nav = links[i].getAttribute('data-nav');
@@ -227,42 +227,36 @@
   // ------------------------------------------------------------ chrome
 
   function renderAccount() {
-    if (!navAccount) return;
     var profileLink = document.getElementById('navProfile');
-    if (state.user) {
-      var rb = (state.user.role && state.user.role !== 'member')
-        ? ' <span class="role-tag role-' + esc(state.user.role) + '">[' + esc({officer:'Officer',fedded:'Fedded',swatted:'Swatted',admin:'Admin'}[state.user.role] || state.user.role) + ']</span>'
-        : '';
-      navAccount.innerHTML =
-        'Logged in as <span class="username"><a href="/user/' +
-        encodeURIComponent(state.user.username) +
-        '" data-link>' +
-        esc(state.user.username) +
-        '</a></span>' + rb + ' <span class="navsep">|</span> <a href="#" id="logoutLink">Logout</a>';
-      var lo = document.getElementById('logoutLink');
-      if (lo) {
-        lo.addEventListener('click', function (e) {
-          e.preventDefault();
-          api('/session', { method: 'DELETE' }).then(function () {
-            setToken(null);
-            state.user = null;
-            renderAccount();
-            navigate('/');
-          });
-        });
-      }
-      if (profileLink) {
-        profileLink.href = '/user/' + encodeURIComponent(state.user.username);
-        profileLink.style.display = '';
-      }
-    } else {
-      navAccount.innerHTML =
-        '<a href="/login" data-link>Login</a> <span class="navsep">|</span> <a href="/register" data-link>Register</a>';
-      if (profileLink) profileLink.style.display = 'none';
+    if (window.FedChrome && window.FedChrome.renderSidebarProfile) {
+      window.FedChrome.renderSidebarProfile(state.user);
     }
-
+    if (profileLink) {
+      if (state.user) {
+        profileLink.href = '/user/' + encodeURIComponent(state.user.username);
+        profileLink.setAttribute('data-nav', '/user/' + state.user.username);
+        profileLink.style.display = 'flex';
+      } else {
+        profileLink.style.display = 'none';
+      }
+    }
     var adminLink = document.querySelector('.admin-link');
-    if (adminLink) adminLink.style.display = (state.adminAuthed || (state.user && state.user.role === 'admin')) ? 'inline' : 'none';
+    if (adminLink) {
+      adminLink.style.display = (state.adminAuthed || (state.user && state.user.role === 'admin')) ? 'flex' : 'none';
+    }
+  }
+
+  // After earning points, refresh the sidebar balance and show a toast.
+  function refreshUserPoints(earned) {
+    api('/session').then(function (r) {
+      if (r && r.ok && r.user) {
+        state.user = r.user;
+        renderAccount();
+      }
+    });
+    if (earned && window.FedChrome && window.FedChrome.pointsToast) {
+      window.FedChrome.pointsToast(earned);
+    }
   }
 
   function msg(kind, text) {
@@ -384,7 +378,7 @@
       api('/stats')
     ]).then(function (results) {
       var data = results[0];
-      var stats = results[1].ok ? results[1] : { users: 0, pastes: 0, forum_posts: 0 };
+      var stats = results[1].ok ? results[1] : { users: 0, pastes: 0, forum_posts: 0, comments: 0 };
       var pastes = data.ok && data.pastes ? data.pastes : [];
       var pag = data && data.pagination ? data.pagination : { page: 1, perPage: 5, total: 0, totalPages: 1 };
       var rows = '';
@@ -414,30 +408,49 @@
         '<div class="stat-card"><span class="stat-number">' + (stats.users || 0) + '</span><span class="stat-label">Total Users</span></div>' +
         '<div class="stat-card"><span class="stat-number">' + (stats.pastes || 0) + '</span><span class="stat-label">Total Pastes</span></div>' +
         '<div class="stat-card"><span class="stat-number">' + (stats.forum_posts || 0) + '</span><span class="stat-label">Forum Posts</span></div>' +
+        '<div class="stat-card"><span class="stat-number">' + (stats.comments || 0) + '</span><span class="stat-label">Comments</span></div>' +
+        '</div>';
+
+      var welcomePanel = panel(
+        'Welcome',
+        '<p style="font-size:13px;color:var(--text-dim);margin-bottom:12px">' +
+          'Fedwiki Forum is a community message board. Publish pastes, open forum threads and earn points to claim exclusive roles.' +
+          '</p>' +
+          '<div class="searchbar">' +
+          '<input type="search" id="homeSearch" placeholder="Search pastes by title or content" value="' + esc(q) + '">' +
+          '<button class="btn btn-cyan" id="homeSearchBtn">Search</button>' +
+          '<a href="/upload" data-link class="btn btn-gold">Add Paste</a>' +
+          '</div>'
+      );
+
+      var latestPanel = panel(
+        q ? 'Search Results' : 'Latest Pastes',
+        '<table class="raw"><thead><tr>' +
+          '<th class="num">Views</th><th class="num">Comments</th><th>Title</th><th>Author</th><th>Date Added</th>' +
+          '</tr></thead><tbody>' +
+          rows +
+          '</tbody></table>' +
+          renderPagination(pag, 'home')
+      );
+
+      var dispatchesWidget =
+        '<div class="sidebar-widget">' +
+        '<div class="widget-head">Recent Forum Dispatches</div>' +
+        '<div class="widget-body"><ul class="widget-list" id="recentDispatches"><li><em>Loading...</em></li></ul></div>' +
+        '</div>';
+
+      var operativesWidget =
+        '<div class="sidebar-widget">' +
+        '<div class="widget-head">Top Operatives</div>' +
+        '<div class="widget-body"><ul class="widget-list" id="topOperatives"><li><em>Loading...</em></li></ul></div>' +
         '</div>';
 
       view.innerHTML =
         statsHtml +
-        panel(
-          'Welcome',
-          '<p style="font-size:13px;color:var(--text-dim);margin-bottom:10px">' +
-            'Fedwiki Forum is a community message board. Pastes, comments and user profiles are stored in the forum database.' +
-            '</p>' +
-            '<div class="searchbar">' +
-            '<input type="search" id="homeSearch" placeholder="Search pastes by title or content" value="' + esc(q) + '">' +
-            '<button class="btn" id="homeSearchBtn">Search</button>' +
-            '<a href="/upload" data-link class="btn btn-grey">Add Paste</a>' +
-            '</div>'
-        ) +
-        panel(
-          q ? 'Search Results' : 'Latest Pastes',
-          '<table class="raw"><thead><tr>' +
-            '<th class="num">Views</th><th class="num">Comments</th><th>Title</th><th>Author</th><th>Date Added</th>' +
-            '</tr></thead><tbody>' +
-            rows +
-            '</tbody></table>' +
-            renderPagination(pag, 'home')
-        );
+        '<div class="home-grid">' +
+        '<div>' + welcomePanel + latestPanel + '</div>' +
+        '<div>' + dispatchesWidget + operativesWidget + '</div>' +
+        '</div>';
 
       var input = document.getElementById('homeSearch');
       var btn = document.getElementById('homeSearchBtn');
@@ -454,6 +467,7 @@
       }
 
       wirePagination('home');
+      if (window.FedChrome) window.FedChrome.renderWidgets();
     });
   }
 
@@ -682,6 +696,7 @@
               localStorage.setItem('fw_paste_key_' + r.paste.id, JSON.stringify({ key: Array.from(encKey), nonce: Array.from(encNonce) }));
             } catch (e) {}
           }
+          refreshUserPoints(r.pointsEarned || 1);
           navigate('/paste/' + r.paste.id);
         } else {
           box.innerHTML = msg('error', r.error || 'Publishing failed.');
@@ -842,6 +857,7 @@
             '<div class="stat-row">' +
             '<div class="stat"><span class="stat-num">' + data.stats.pastes + '</span><span class="stat-lab">Pastes</span></div>' +
             '<div class="stat"><span class="stat-num">' + data.stats.comments + '</span><span class="stat-lab">Comments</span></div>' +
+            '<div class="stat"><span class="stat-num">' + ((data.user && data.user.points) || 0) + '</span><span class="stat-lab">Points ◆</span></div>' +
             '<div class="stat"><span class="stat-num">' + (state.user && isSelf ? state.user.stats.privates : 0) + '</span><span class="stat-lab">Private</span></div>' +
             '</div>' +
             '</div></div>'
@@ -1048,47 +1064,114 @@
     });
   }
 
-  function renderUpgrade() {
+  function renderUpgrade(successRole) {
+    // The router passes its match argument here; only a real role key means "just claimed".
+    if (['officer', 'fedded', 'swatted'].indexOf(successRole) === -1) successRole = null;
     api('/upgrade').then(function (data) {
-      var tiers = '';
-      if (data.ok) {
-        tiers = data.roles
-          .map(function (r) {
-            var perks = [];
-            perks.push(r.deletions + ' paste deletion(s)');
-            perks.push(r.privates + ' private paste(s)');
-            perks.push(r.nameChanges + ' username change(s)');
-            if (r.canPin) perks.push('Pin own paste to top for 1 hour per day');
-            if (r.canGif) perks.push('Upload GIFs (max 10MB) as profile picture or banner');
-            if (r.key === 'officer') perks.push('Role badge is kept permanently');
-            var roleTag = '<span class="role-tag role-' + esc(r.key) + '">[' + esc(r.label) + ']</span>';
-            return (
-              '<div class="tier ' + esc(r.css) + '">' +
-              '<h3>' + roleTag + ' ' + esc(r.label) + '</h3>' +
-              '<div class="price">&euro;' + r.price + '</div>' +
-              '<ul>' +
-              perks
-                .map(function (p) {
-                  return '<li>' + esc(p) + '</li>';
-                })
-                .join('') +
-              '</ul>' +
-              '<p class="small">Role changes are applied by an administrator.</p>' +
-              '</div>'
-            );
-          })
-          .join('');
+      var roles = data.ok && data.roles ? data.roles : [];
+      var RANK = { member: 0, officer: 1, fedded: 2, swatted: 3, admin: 4 };
+      var balance = state.user ? (state.user.points || 0) : 0;
+      var myRank = state.user ? (RANK[state.user.role] || 0) : 0;
+
+      var banner = '';
+      if (successRole) {
+        var claimed = null;
+        roles.forEach(function (r) { if (r.key === successRole) claimed = r; });
+        banner =
+          '<div class="success-banner">' +
+          '<span style="color:var(--accent-gold);font-size:18px">◆</span>' +
+          '<span><strong>Role claimed!</strong> You are now ' +
+          '<span class="role-tag role-' + esc(successRole) + '">[' + esc(claimed ? claimed.label : successRole) + ']</span>' +
+          ' — perks unlocked instantly.</span></div>';
       }
 
+      var tiers = roles
+        .map(function (r) {
+          var cost = r.cost || r.price || 0;
+          var perks = [];
+          perks.push(r.deletions + ' paste deletion(s)');
+          perks.push(r.privates + ' private paste(s)');
+          perks.push(r.nameChanges + ' username change(s)');
+          if (r.canPin) perks.push('Pin own paste to top for 1 hour per day');
+          if (r.canGif) perks.push('Upload GIFs (max 10MB) as profile picture or banner');
+          var roleTag = '<span class="role-tag role-' + esc(r.key) + '">[' + esc(r.label) + ']</span>';
+          var owned = myRank >= (RANK[r.key] || 0);
+          var action = '';
+          if (!state.user) {
+            action = '<a href="/login" data-link class="btn btn-gold buy-btn">Login to claim</a>';
+          } else if (state.user.role === 'admin') {
+            action = '<span class="owned-tag">Admin access</span>';
+          } else if (owned) {
+            action = '<span class="owned-tag">' + (state.user.role === r.key ? '◆ Current role' : 'Owned') + '</span>';
+          } else if (balance >= cost) {
+            action = '<button type="button" class="btn btn-gold buy-btn" data-buy-role="' + esc(r.key) + '">Claim for ' + cost + ' pts</button>';
+          } else {
+            action = '<button type="button" class="btn btn-grey buy-btn" data-buy-role="' + esc(r.key) + '" disabled>Need ' + (cost - balance) + ' more pts</button>';
+          }
+          return (
+            '<div class="tier ' + esc(r.css) + '" data-role="' + esc(r.key) + '">' +
+            '<h3>' + roleTag + '</h3>' +
+            '<div class="price">' + cost + ' <span class="pts-unit">points</span></div>' +
+            '<ul>' +
+            perks
+              .map(function (pk) {
+                return '<li>' + esc(pk) + '</li>';
+              })
+              .join('') +
+            '</ul>' +
+            action +
+            '</div>'
+          );
+        })
+        .join('');
+
+      var balanceHtml =
+        '<div class="quest-balance">' +
+        '<div><div class="qb-num">' + balance + '</div><div class="qb-label">Your Points</div></div>' +
+        '<div class="quest-rules">' +
+        '<div>Publish a <strong>Paste</strong> <span class="q-pts">+1 pt</span></div>' +
+        '<div>Create a <strong>Forum Thread</strong> <span class="q-pts">+2 pts</span></div>' +
+        '<div>Receive a <strong>comment</strong> on your paste or thread <span class="q-pts">+1 pt</span></div>' +
+        '</div>' +
+        '</div>';
+
       view.innerHTML =
+        banner +
         panel(
-          'Account Upgrades',
-          '<p style="font-size:13px;color:var(--text-dim);margin-bottom:12px">Paid roles unlock extra capabilities on the board. ' +
-            'Per acquistare un ruolo contattare <strong>@govpanel</strong> su Telegram.</p>' +
+          'Quest and Rewards',
+          balanceHtml +
+            '<p class="small" style="margin-bottom:14px">Spend your points to claim a permanent role. Roles are applied instantly when you have enough points.</p>' +
             '<div class="upgrade-grid">' +
             tiers +
             '</div>'
         );
+
+      if (successRole) {
+        var tierEl = view.querySelector('.tier[data-role="' + successRole + '"]');
+        if (tierEl) tierEl.classList.add('quest-success');
+      }
+
+      var buyBtns = view.querySelectorAll('[data-buy-role]');
+      for (var i = 0; i < buyBtns.length; i++) {
+        buyBtns[i].addEventListener('click', function (e) {
+          var roleKey = this.getAttribute('data-buy-role');
+          var btnEl = this;
+          btnEl.disabled = true;
+          btnEl.textContent = 'Claiming...';
+          api('/upgrade/buy', { method: 'POST', body: { role: roleKey } }).then(function (r) {
+            if (r.ok) {
+              state.user = r.user;
+              renderAccount();
+              window.scrollTo(0, 0);
+              renderUpgrade(roleKey);
+            } else {
+              alert(r.error || 'Claim failed');
+              btnEl.disabled = false;
+              renderUpgrade();
+            }
+          });
+        });
+      }
     });
   }
 
@@ -1240,6 +1323,7 @@
           fd.forEach(function (v, k) { body[k] = v; });
           api('/forum/posts', { method: 'POST', body: body }).then(function (r) {
             if (r.ok) {
+              refreshUserPoints(r.pointsEarned || 2);
               renderForumCategory(m);
             } else {
               alert(r.error || 'Failed to create post');

@@ -1,7 +1,7 @@
 /* ============================================================
    Fedwiki Forum - shared server-rendered shell
-   Used by every server-rendered Pages Function so the SPA and
-   the SSR pages produce the exact same premium dashboard layout.
+   Left-sidebar dashboard used by every server-rendered Pages
+   Function, identical to the SPA shell in static/index.html.
    ============================================================ */
 
 const ENT = { '&': '&' + 'amp;', '<': '&' + 'lt;', '>': '&' + 'gt;', '"': '&' + 'quot;', "'": '&' + '#39;' };
@@ -26,69 +26,102 @@ export function crumbHtml(items) {
   return h;
 }
 
-// ------------------------------------------------------------ navigation
+// ------------------------------------------------------------ sidebar helpers
 
-export function navBar(user) {
-  const roleLabels = { officer: 'Officer', fedded: 'Fedded', swatted: 'Swatted', admin: 'Admin' };
-  let account = '';
-  let profile = '';
+function mediaUrl(ref) {
+  const v = String(ref || '');
+  if (v.indexOf('media:') === 0) return '/api/media/' + v.slice(6);
+  return v || '';
+}
+
+const ROLE_LABELS = { officer: 'Officer', fedded: 'Fedded', swatted: 'Swatted', admin: 'Admin' };
+
+function roleTag(role) {
+  if (!role || role === 'member') return '';
+  return ' <span class="role-tag role-' + escHtml(role) + '">[' + escHtml(ROLE_LABELS[role] || role) + ']</span>';
+}
+
+function sideLink(href, ico, label, extra) {
+  return '<a href="' + href + '" class="side-link"' + (extra || '') + '><span class="ico">' + ico + '</span>' + label + '</a>';
+}
+
+function profileWidget(user) {
   if (user) {
-    const rb = user.role && user.role !== 'member'
-      ? ' <span class="role-tag role-' + escHtml(user.role) + '">[' + escHtml(roleLabels[user.role] || user.role) + ']</span>'
-      : '';
-    account =
-      'Logged in as <span class="username"><a href="/user/' + encodeURIComponent(user.username) + '">' +
-      escHtml(user.username) + '</a></span>' + rb +
-      ' <span class="navsep">|</span> <a href="/" data-logout>Logout</a>';
-    profile = '<a href="/user/' + encodeURIComponent(user.username) + '" class="navlink profile-link">Profile</a>';
-  } else {
-    account = '<a href="/login" class="navlink">Login</a> <span class="navsep">|</span> <a href="/register" class="navlink">Register</a>';
+    const pfp = mediaUrl(user.pfp);
+    const initial = String(user.username || '?').charAt(0).toUpperCase();
+    const avatar = pfp
+      ? '<div class="side-avatar"><img src="' + escHtml(pfp) + '" alt=""></div>'
+      : '<div class="side-avatar">' + escHtml(initial) + '</div>';
+    const pts = user.points || 0;
+    return (
+      '<div class="profile-row">' + avatar +
+      '<div class="p-info">' +
+      '<div class="p-name"><a href="/user/' + encodeURIComponent(user.username) + '">' + escHtml(user.username) + '</a>' + roleTag(user.role) + '</div>' +
+      '<div class="p-sub"><span class="points-pill"><span class="gem">◆</span>' + pts + ' pts</span></div>' +
+      '</div></div>' +
+      '<div class="p-actions"><a href="/" data-logout class="btn btn-grey">Logout</a></div>'
+    );
   }
-  const adminLink = user && user.role === 'admin'
-    ? '<a href="/admin" class="navlink admin-link" style="display:inline">Admin</a> <span class="navsep">|</span> '
-    : '';
   return (
-    '<div class="top-bar"><div class="top-inner">' +
-    '<a href="/" class="top-logo"><img src="/logo.png" alt="Fedwiki Forum"></a>' +
-    '<nav class="top-nav">' +
-    '<a href="/" class="navlink">Home</a> ' +
-    '<a href="/pastes" class="navlink">Pastes</a> ' +
-    '<a href="/forum" class="navlink">Forum</a> ' +
-    '<a href="/users" class="navlink">Users</a> ' +
-    '<a href="/upgrade" class="navlink">Upgrade</a> ' +
-    '<a href="/tos" class="navlink">Terms of Service</a> ' +
-    profile + ' ' + adminLink + account +
-    '</nav>' +
-    '</div></div>'
+    '<div class="profile-row">' +
+    '<div class="side-avatar">?</div>' +
+    '<div class="p-info">' +
+    '<div class="p-name">Guest</div>' +
+    '<div class="p-sub">Not logged in</div>' +
+    '</div></div>' +
+    '<div class="p-actions">' +
+    '<a href="/login" class="btn btn-gold">Login</a>' +
+    '<a href="/register" class="btn btn-grey">Register</a>' +
+    '</div>'
   );
 }
 
-// ------------------------------------------------------------ page shell
+// ------------------------------------------------------------ navigation (left sidebar)
 
-const LEFT_WIDGETS =
-  '<div class="sidebar-widget">' +
-  '<div class="widget-head">Server Status</div>' +
-  '<div class="widget-body">' +
-  '<div class="server-status"><div class="status-dot"></div><span>Online</span></div>' +
-  '<div class="widget-meta" id="serverUptime">Loading…</div>' +
-  '</div></div>' +
-  '<div class="sidebar-widget">' +
-  '<div class="widget-head">Top Operatives</div>' +
-  '<div class="widget-body"><ul class="widget-list" id="topOperatives"><li><em>Loading&hellip;</em></li></ul></div>' +
-  '</div>' +
-  '<div class="sidebar-widget">' +
-  '<div class="widget-head">Recent Dispatches</div>' +
-  '<div class="widget-body"><ul class="widget-list" id="recentDispatches"><li><em>Loading&hellip;</em></li></ul></div>' +
-  '</div>';
-
-function adSlot(id, position) {
+export function navBar(user) {
+  const profileLink = user
+    ? '<a href="/user/' + encodeURIComponent(user.username) + '" class="side-link"><span class="ico">◉</span>Profile</a>'
+    : '';
+  const adminLink = user && user.role === 'admin'
+    ? '<a href="/admin" class="side-link admin-link" style="display:flex"><span class="ico">★</span>Admin</a>'
+    : '';
   return (
-    '<div class="ad-slot" id="' + id + '" data-position="' + position + '">' +
-    '<div class="sponsored-label">SPONSORED</div>' +
+    '<aside class="sidebar" id="sidebar" aria-label="Sidebar">' +
+    '<a href="/" class="side-logo"><img src="/logo.png" alt="Fedwiki Forum"></a>' +
+    '<nav class="side-nav">' +
+    sideLink('/', '⌂', 'Home') +
+    sideLink('/pastes', '▤', 'Pastes') +
+    sideLink('/forum', '▣', 'Forum') +
+    sideLink('/users', '♟', 'Users') +
+    sideLink('/upgrade', '◆', 'Upgrades') +
+    profileLink +
+    adminLink +
+    '<a href="#" id="chatToggleBtn" class="side-link"><span class="ico">◍</span>Live Chat</a>' +
+    sideLink('/tos', '§', 'Terms') +
+    '</nav>' +
+    '<div class="server-mini">' +
+    '<div class="server-status"><div class="status-dot"></div><span>Server Online</span></div>' +
+    '<div class="widget-meta" id="serverUptime">Loading…</div>' +
+    '</div>' +
+    '<div class="side-spacer"></div>' +
+    '<div id="sidebarChat" aria-label="Global live chat"></div>' +
+    '<div class="side-profile" id="sidebarProfile" data-rendered="server">' + profileWidget(user) + '</div>' +
+    '</aside>'
+  );
+}
+
+// ------------------------------------------------------------ ad banners (bottom of main)
+
+function adBanner(id, position) {
+  return (
+    '<div class="ad-banner empty" id="' + id + '" data-position="' + position + '">' +
+    '<div class="sponsored-label">Sponsored</div>' +
     '<div class="ad-slot-inner" id="' + id + 'Inner"></div>' +
     '</div>'
   );
 }
+
+// ------------------------------------------------------------ page shell
 
 export function pageShell(title, nav, body, crumb) {
   return (
@@ -98,24 +131,19 @@ export function pageShell(title, nav, body, crumb) {
     '<link rel="stylesheet" href="/styles.css">' +
     '<link rel="icon" href="/logo.png">' +
     '</head><body>' +
+    '<div class="app">' +
     nav +
-    '<div class="page">' +
-    '<aside class="ad-sidebar left" id="adLeft" aria-label="Left sidebar widgets">' +
-    LEFT_WIDGETS +
-    adSlot('adLeft1', 'left1') +
-    adSlot('adLeft2', 'left2') +
-    '</aside>' +
+    '<div class="main" id="mainScroll"><div class="main-inner">' +
     '<div id="breadcrumbContainer">' + (crumb || '') + '</div>' +
     '<main id="view" class="content">' +
     '<div class="panel"><div class="panel-head">' + escHtml(title) + '</div><div class="panel-body">' + body + '</div></div>' +
     '</main>' +
-    '<aside class="ad-sidebar right" id="adRight" aria-label="Right sidebar widgets">' +
-    adSlot('adRight1', 'right1') +
-    adSlot('adRight2', 'right2') +
-    '</aside>' +
-    '</div>' +
+    adBanner('adBottom1', 'left1') +
+    adBanner('adBottom2', 'right1') +
     '<footer class="footer"><p>Fedwiki Forum &middot; All content posted here is subject to the ' +
     '<a href="/tos">Terms of Service</a>.</p></footer>' +
+    '</div></div>' +
+    '</div>' +
     '<script src="/chrome.js"></script>' +
     '<script>document.addEventListener("contextmenu",e=>e.preventDefault())</script>' +
     '</body></html>'

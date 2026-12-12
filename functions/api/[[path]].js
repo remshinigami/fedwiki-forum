@@ -75,6 +75,20 @@ function roleOf(user) {
   return ROLES[user.role] || { key: 'member', label: 'Member', css: 'member', deletions: 0, privates: 0, nameChanges: 0, canPin: false, canGif: false, privateOneTime: false };
 }
 
+// ---- Quests & Points ----
+// officer 25 pts, fedded 50 pts, swatted 100 pts.
+const ROLE_POINTS_COST = { officer: 25, fedded: 50, swatted: 100 };
+const ROLE_RANK = { member: 0, officer: 1, fedded: 2, swatted: 3, admin: 4 };
+
+async function awardPoints(env, username, n) {
+  if (!username || !n) return;
+  try {
+    await env.DB.prepare('UPDATE users SET points = COALESCE(points, 0) + ? WHERE lower(username) = lower(?)').bind(n, username).run();
+  } catch (e) {
+    // points column not migrated yet - never block content creation on it
+  }
+}
+
 // Rome-day key used for the Swatted daily self-pin allowance (resets 00:00 Europe/Rome).
 function romeDayKey(now = new Date()) {
   try {
@@ -303,8 +317,10 @@ export async function onRequest(context) {
          VALUES (?, ?, ?, 0, 0, ?, ?, 0, ?, ?)`
       ).bind(title, content, auth.user.username, isPrivate, isEncrypted, role.privateOneTime ? 1 : 0, created).run();
 
+      await awardPoints(env, auth.user.username, 1);
       const paste = await env.DB.prepare('SELECT * FROM pastes WHERE id = ?').bind(res.meta.last_row_id).first();
-      return json({ ok: true, paste: shapePaste(paste) });
+      const meAfterPaste = await env.DB.prepare('SELECT points FROM users WHERE id = ?').bind(auth.user.id).first();
+      return json({ ok: true, paste: shapePaste(paste), pointsEarned: 1, points: meAfterPaste?.points || 0 });
     }
 
     const pasteMatch = path.match(/^\/pastes\/(\d+)$/);
@@ -392,17 +408,18 @@ export async function onRequest(context) {
       if (!content) return err('Comment cannot be empty');
       await env.DB.prepare('INSERT INTO comments (paste_id, author, content, created_at) VALUES (?, ?, ?, ?)').bind(id, auth.user.username, content, Date.now()).run();
       await env.DB.prepare('UPDATE pastes SET comment_count = comment_count + 1 WHERE id = ?').bind(id).run();
+      if (paste.author !== auth.user.username) await awardPoints(env, paste.author, 1);
       return json({ ok: true });
     }
 
     // ---- users ----
     if (path === '/users' && method === 'GET') {
       const { results } = await env.DB.prepare(
-        `SELECT username, role, bio, pfp, banner, banned, created_at FROM users ORDER BY created_at DESC LIMIT 300`
+        `SELECT username, role, bio, pfp, banner, banned, points, created_at FROM users ORDER BY created_at DESC LIMIT 300`
       ).all();
       return json({ ok: true, users: results.map((u) => ({
         username: u.username, role: u.role, bio: u.bio, pfp: mediaUrl(u.pfp), banner: mediaUrl(u.banner),
-        banned: !!u.banned, created_at: u.created_at, roleInfo: roleOf(u),
+        banned: !!u.banned, points: u.points || 0, created_at: u.created_at, roleInfo: roleOf(u),
       })) });
     }
 
@@ -499,12 +516,31 @@ export async function onRequest(context) {
       return json({ ok: true, until: Date.now() + 3600 * 1000 });
     }
 
+    // ---- quest rewards: buy a role with points ----
+    if (path === '/upgrade/buy' && method === 'POST') {
+      const auth = await requireUser(env, request);
+      if (auth.error) return auth.error;
+      const body = await readBody(request);
+      const roleKey = String(body.role || '');
+      const cost = ROLE_POINTS_COST[roleKey];
+      if (!cost) return err('Invalid role');
+      const me = auth.user;
+      if (me.role === 'admin') return err('Admins already have full access');
+      if ((ROLE_RANK[me.role] || 0) >= (ROLE_RANK[roleKey] || 0)) return err('You already own this role (or a higher one)');
+      const balance = me.points || 0;
+      if (balance < cost) return err('Not enough points: you have ' + balance + ', this role costs ' + cost + ' points', 403);
+      const res = await env.DB.prepare('UPDATE users SET points = points - ?, role = ? WHERE id = ? AND points >= ?').bind(cost, roleKey, me.id, cost).run();
+      if (!res.meta || !res.meta.changes) return err('Not enough points', 403);
+      const fresh = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(me.id).first();
+      return json({ ok: true, user: await publicUser(fresh, env), role: roleKey, cost, points: fresh.points || 0 });
+    }
+
     // ---- upgrade info ----
     if (path === '/upgrade' && method === 'GET') {
       return json({ ok: true, roles: Object.entries(ROLES).map(([key, r]) => ({
         key, label: r.label, css: r.css, deletions: r.deletions, privates: r.privates,
         nameChanges: r.nameChanges, canPin: r.canPin, canGif: r.canGif,
-        price: key === 'officer' ? 10 : key === 'fedded' ? 25 : 50,
+        price: ROLE_POINTS_COST[key], cost: ROLE_POINTS_COST[key],
       })) });
     }
 
@@ -663,17 +699,19 @@ export async function onRequest(context) {
 
     // ---- stats ----
     if (path === '/stats' && method === 'GET') {
-      const [users, pastes, forumPosts, oldest] = await Promise.all([
+      const [users, pastes, forumPosts, oldest, commentsTotal] = await Promise.all([
         env.DB.prepare('SELECT COUNT(*) as c FROM users').first(),
         env.DB.prepare('SELECT COUNT(*) as c FROM pastes WHERE is_private = 0').first(),
         env.DB.prepare('SELECT COUNT(*) as c FROM forum_posts').first(),
         env.DB.prepare('SELECT MIN(created_at) as t FROM users').first(),
+        env.DB.prepare('SELECT COUNT(*) as c FROM comments').first(),
       ]);
       return json({
         ok: true,
         users: users?.c || 0,
         pastes: pastes?.c || 0,
         forum_posts: forumPosts?.c || 0,
+        comments: commentsTotal?.c || 0,
         since: oldest?.t || null,
       });
     }
@@ -681,13 +719,13 @@ export async function onRequest(context) {
     // ---- sidebar widgets ----
     if (path === '/widgets/operatives' && method === 'GET') {
       const { results } = await env.DB.prepare(
-        `SELECT u.username, u.role,
+        `SELECT u.username, u.role, COALESCE(u.points, 0) AS points,
                 (SELECT COUNT(*) FROM pastes p WHERE p.author = u.username) AS paste_count,
                 (SELECT COUNT(*) FROM comments c WHERE c.author = u.username) AS comment_count,
                 (SELECT COUNT(*) FROM forum_posts fp WHERE fp.author = u.username) AS forum_count
          FROM users u
          WHERE u.banned = 0
-         ORDER BY (paste_count + comment_count + forum_count) DESC, u.created_at ASC
+         ORDER BY COALESCE(u.points, 0) DESC, (paste_count + comment_count + forum_count) DESC, u.created_at ASC
          LIMIT 8`
       ).all();
       return json({ ok: true, operatives: results || [] });
@@ -766,8 +804,10 @@ export async function onRequest(context) {
          VALUES (?, ?, ?, ?, ?, ?)`
       ).bind(auth.user.username, category, title, description, link, created).run();
 
+      await awardPoints(env, auth.user.username, 2);
       const post = await env.DB.prepare('SELECT * FROM forum_posts WHERE id = ?').bind(res.meta.last_row_id).first();
-      return json({ ok: true, post });
+      const meAfterThread = await env.DB.prepare('SELECT points FROM users WHERE id = ?').bind(auth.user.id).first();
+      return json({ ok: true, post, pointsEarned: 2, points: meAfterThread?.points || 0 });
     }
 
     // ---- forum comments ----
@@ -786,6 +826,7 @@ export async function onRequest(context) {
       await env.DB.prepare(
         'INSERT INTO forum_comments (post_id, author, content, created_at) VALUES (?, ?, ?, ?)'
       ).bind(postId, auth.user.username, content, Date.now()).run();
+      if (post.author !== auth.user.username) await awardPoints(env, post.author, 1);
 
       return json({ ok: true });
     }
@@ -810,7 +851,7 @@ export async function onRequest(context) {
         return json({ ok: true, roles: Object.entries(ROLES).map(([key, r]) => ({
           key, label: r.label, css: r.css, deletions: r.deletions, privates: r.privates,
           nameChanges: r.nameChanges, canPin: r.canPin, canGif: r.canGif,
-          price: key === 'officer' ? 10 : key === 'fedded' ? 25 : 50,
+          price: ROLE_POINTS_COST[key], cost: ROLE_POINTS_COST[key],
         })) });
       }
 
@@ -959,6 +1000,7 @@ async function publicUser(user, env) {
   return {
     username: user.username,
     role: user.role,
+    points: user.points || 0,
     roleInfo: role,
     pfp: mediaUrl(user.pfp),
     banner: mediaUrl(user.banner),
@@ -966,6 +1008,7 @@ async function publicUser(user, env) {
     banned: !!user.banned,
     created_at: user.created_at,
     stats: {
+      points: user.points || 0,
       pastes: pasteCount?.c || 0,
       deletions: deletions?.c || 0,
       privates: privates?.c || 0,
