@@ -130,6 +130,48 @@
     );
   }
 
+  // Breadcrumb navigation
+  function renderBreadcrumb(path) {
+    var parts = path.split('/').filter(Boolean);
+    if (parts.length === 0) return '';
+    var html = '<div class="breadcrumb">';
+    html += '<a href="/" data-link style="color:var(--link)">[ Index ]</a>';
+    if (parts.length >= 1) {
+      var crumbs = {
+        forum: { label: 'Forum', url: '/forum' },
+        pastes: { label: 'Pastes', url: '/pastes' },
+        users: { label: 'Users', url: '/users' },
+        upgrade: { label: 'Upgrade', url: '/upgrade' },
+        admin: { label: 'Admin', url: '/admin' },
+        tos: { label: 'Terms', url: '/tos' },
+        paste: { label: 'Paste', url: '/pastes' },
+        user: { label: 'User', url: '/users' },
+        gaming: { label: 'Gaming', url: '/forum/gaming' },
+        breach: { label: 'Breach', url: '/forum/breach' },
+        stealer: { label: 'Stealer', url: '/forum/stealer' },
+        new: { label: 'New Post', url: null }
+      };
+      for (var i = 0; i < parts.length; i++) {
+        var part = parts[i];
+        if (part === 'forum' && parts[i+1] && ['gaming','breach','stealer'].includes(parts[i+1])) continue; // skip double forum
+        if (crumbs[part]) {
+          html += ' &gt; ';
+          if (crumbs[part].url) {
+            html += '<a href="' + crumbs[part].url + '" data-link style="color:var(--link)">[ ' + esc(crumbs[part].label) + ' ]</a>';
+          } else {
+            html += '<span style="color:var(--text-bright)">[ ' + esc(crumbs[part].label) + ' ]</span>';
+          }
+        } else if (/^\d+$/.test(part)) {
+          // numeric ID - skip in breadcrumb, parent already shows
+        } else if (part) {
+          html += ' &gt; <span style="color:var(--text-bright)">[ ' + esc(part.charAt(0).toUpperCase() + part.slice(1)) + ' ]</span>';
+        }
+      }
+      html += '</div>';
+      return html;
+    }
+  }
+
   function readAsDataUrl(file) {
     return new Promise(function (resolve, reject) {
       var reader = new FileReader();
@@ -210,6 +252,11 @@
   function route() {
     var path = location.pathname;
     setActiveNav(path);
+    // Render breadcrumb for non-home pages
+    if (path !== '/') {
+      var bc = document.getElementById('breadcrumbContainer');
+      if (bc) bc.innerHTML = renderBreadcrumb(path);
+    }
     for (var i = 0; i < routes.length; i++) {
       var m = path.match(routes[i].re);
       if (m) {
@@ -399,7 +446,12 @@
   function renderHome() {
     var q = state.search;
     var page = state.homePage || 1;
-    api('/pastes?q=' + encodeURIComponent(q) + '&page=' + page).then(function (data) {
+    Promise.all([
+      api('/pastes?q=' + encodeURIComponent(q) + '&page=' + page),
+      api('/stats')
+    ]).then(function (results) {
+      var data = results[0];
+      var stats = results[1].ok ? results[1] : { users: 0, pastes: 0, forum_posts: 0 };
       var pastes = data.ok && data.pastes ? data.pastes : [];
       var pag = data && data.pagination ? data.pagination : { page: 1, perPage: 5, total: 0, totalPages: 1 };
       var rows = '';
@@ -424,10 +476,20 @@
         rows = '<tr class="empty-row"><td colspan="5">No pastes found.</td></tr>';
       }
 
+      var statsHtml =
+        '<div class="stats-box">' +
+        '<div class="stat-card"><span class="stat-number">' + (stats.users || 0) + '</span><span class="stat-label">Total Users</span></div>' +
+        '<div class="stat-card"><span class="stat-number">' + (stats.pastes || 0) + '</span><span class="stat-label">Total Pastes</span></div>' +
+        '<div class="stat-card"><span class="stat-number">' + (stats.forum_posts || 0) + '</span><span class="stat-label">Forum Posts</span></div>' +
+        '</div>';
+
+      var breadcrumbHtml = renderBreadcrumb('/');
       view.innerHTML =
+        statsHtml +
+        breadcrumbHtml +
         panel(
           'Welcome',
-          '<p style="font-size:11.5px;color:var(--text-dim);margin-bottom:10px">' +
+          '<p style="font-size:13px;color:var(--text-dim);margin-bottom:10px">' +
             'Fedwiki Forum is a community message board. Pastes, comments and user profiles are stored in the forum database.' +
             '</p>' +
             '<div class="searchbar">' +
@@ -491,6 +553,7 @@
         rows = '<tr class="empty-row"><td colspan="5">No pastes have been posted yet.</td></tr>';
       }
       view.innerHTML =
+        renderBreadcrumb('/pastes') +
         panel(
           'All Pastes',
           '<table class="raw"><thead><tr>' +
@@ -558,6 +621,7 @@
         : '<p class="small">You must <a href="/login" data-link>log in</a> to comment.</p>';
 
       view.innerHTML =
+        renderBreadcrumb('/paste/' + id) +
         panel(
           'Paste',
           '<div class="paste-meta-line">Posted by ' +
@@ -627,6 +691,7 @@
     if (!state.user) {
       view.innerHTML = panel(
         'Add Paste',
+        renderBreadcrumb('/upload') +
         msg('warn', 'You must log in to publish a paste.') +
           '<p><a href="/login" data-link class="btn">Login</a> <a href="/register" data-link class="btn btn-grey">Register</a></p>'
       );
@@ -647,6 +712,7 @@
 
     view.innerHTML = panel(
       'Add Paste',
+      renderBreadcrumb('/upload') +
       '<div id="formMsg"></div>' +
         '<div class="form-row"><label for="pTitle">Title</label><input type="text" id="pTitle" maxlength="200"></div>' +
         '<div class="form-row"><label for="pContent">Content</label><textarea id="pContent" style="min-height:220px"></textarea></div>' +
@@ -731,12 +797,14 @@
       } else {
         rows = '<tr class="empty-row"><td colspan="4">No registered users.</td></tr>';
       }
-      view.innerHTML = panel(
-        'Registered Users',
-        '<table class="raw"><thead><tr><th>Username</th><th>Role</th><th>Bio</th><th>Registered</th></tr></thead>' +
-          '<tbody>' +
-          rows +
-          '</tbody></table>'
+      view.innerHTML =
+        renderBreadcrumb('/users') +
+        panel(
+          'Registered Users',
+          '<table class="raw"><thead><tr><th>Username</th><th>Role</th><th>Bio</th><th>Registered</th></tr></thead>' +
+            '<tbody>' +
+            rows +
+            '</tbody></table>'
       );
     });
   }
@@ -748,6 +816,7 @@
         view.innerHTML = panel('User', msg('error', data.error || 'User not found.'));
         return;
       }
+      view.innerHTML = renderBreadcrumb('/user/' + name);
       var u = data.user;
       var isSelf = state.user && state.user.username.toLowerCase() === u.username.toLowerCase();
       var isAdmin = state.user && state.user.role === 'admin';
@@ -971,6 +1040,7 @@
   function renderLogin() {
     view.innerHTML = panel(
       'Login',
+      renderBreadcrumb('/login') +
       '<div id="loginMsg"></div>' +
         '<div class="form-narrow">' +
         '<div class="form-row"><label for="lUser">Username</label><input type="text" id="lUser" autocomplete="username"></div>' +
@@ -1009,6 +1079,7 @@
   function renderRegister() {
     view.innerHTML = panel(
       'Register',
+      renderBreadcrumb('/register') +
       '<div id="regMsg"></div>' +
         '<div class="form-narrow">' +
         '<div class="form-row"><label for="rUser">Username</label><input type="text" id="rUser" maxlength="32" autocomplete="username"></div>' +
@@ -1067,9 +1138,10 @@
             if (r.canPin) perks.push('Pin own paste to top for 1 hour per day');
             if (r.canGif) perks.push('Upload GIFs (max 10MB) as profile picture or banner');
             if (r.key === 'officer') perks.push('Role badge is kept permanently');
+            var roleTag = '<span class="role-tag role-' + esc(r.key) + '">[' + esc(r.label) + ']</span>';
             return (
               '<div class="tier ' + esc(r.css) + '">' +
-              '<h3>' + esc(r.label) + '</h3>' +
+              '<h3>' + roleTag + ' ' + esc(r.label) + '</h3>' +
               '<div class="price">&euro;' + r.price + '</div>' +
               '<ul>' +
               perks
@@ -1085,14 +1157,16 @@
           .join('');
       }
 
-      view.innerHTML = panel(
-        'Account Upgrades',
-        '<p style="font-size:11.5px;margin-bottom:12px">Paid roles unlock extra capabilities on the board. ' +
-          'Per acquistare un ruolo contattare <strong>@govpanel</strong> su Telegram.</p>' +
-          '<div class="upgrade-grid">' +
-          tiers +
-          '</div>'
-      );
+      view.innerHTML =
+        renderBreadcrumb('/upgrade') +
+        panel(
+          'Account Upgrades',
+          '<p style="font-size:13px;color:var(--text-dim);margin-bottom:12px">Paid roles unlock extra capabilities on the board. ' +
+            'Per acquistare un ruolo contattare <strong>@govpanel</strong> su Telegram.</p>' +
+            '<div class="upgrade-grid">' +
+            tiers +
+            '</div>'
+        );
     });
   }
 
@@ -1101,6 +1175,7 @@
   function renderTos() {
     view.innerHTML = panel(
       'Terms of Service',
+      renderBreadcrumb('/tos') +
       '<p class="small" style="margin-bottom:14px"><strong>Last Updated:</strong> December 9, 2026</p>' +
       '<h2 class="tos-h">1. Acceptance of Terms</h2>' +
       '<p>By accessing or using the Fedwiki Forum (&ldquo;the Service&rdquo;), you agree to be bound by these Terms. Use of the Service is voluntary.</p>' +
@@ -1145,13 +1220,15 @@
           '</tr>'
         );
       }).join('');
-      view.innerHTML = panel(
-        'Forum',
-        '<p class="small">Forum categories. Click a category to browse posts. Logged-in users can create new posts.</p>' +
-        '<table class="raw"><thead><tr><th class="cat-name">Category</th><th>Description</th><th class="cat-count">Posts</th></tr></thead><tbody>' +
-        (rows || '<tr class="empty-row"><td colspan="3">No categories found.</td></tr>') +
-        '</tbody></table>'
-      );
+      view.innerHTML =
+        renderBreadcrumb('/forum') +
+        panel(
+          'Forum',
+          '<p class="small">Forum categories. Click a category to browse posts. Logged-in users can create new posts.</p>' +
+          '<table class="raw"><thead><tr><th class="cat-name">Category</th><th>Description</th><th class="cat-count">Posts</th></tr></thead><tbody>' +
+          (rows || '<tr class="empty-row"><td colspan="3">No categories found.</td></tr>') +
+          '</tbody></table>'
+        );
     });
   }
 
@@ -1172,20 +1249,12 @@
         return (
           '<tr>' +
           '<td><a href="/forum/' + esc(category) + '/' + p.id + '" data-link class="paste-title">' + esc(p.title) + '</a></td>' +
-          '<td class="author">' + userNameCell(p.author, null, null) + '</td>' +
+          '<td class="author">' + userNameCell(p.author, p.author_role, p.author_banned) + '</td>' +
           '<td class="num">' + replies + '</td>' +
           '<td class="date">' + fmtDate(p.created_at) + '</td>' +
           '</tr>'
         );
       }).join('');
-
-      // Breadcrumb navigation
-      var breadcrumb =
-        '<div class="breadcrumb" style="margin-bottom:8px;font-size:11px;color:var(--text-dim)">' +
-        '<a href="/" data-link style="color:var(--link)">[ Index ]</a> &gt; ' +
-        '<a href="/forum" data-link style="color:var(--link)">[ Forum ]</a> &gt; ' +
-        '<a href="/forum/' + esc(category) + '" data-link style="color:var(--link);font-weight:bold">[ ' + esc(label) + ' ]</a>' +
-        '</div>';
 
       // New Post button (top right) for logged-in users
       var newPostBtn = '';
@@ -1213,7 +1282,7 @@
 
       view.innerHTML = panel(
         'Forum / ' + esc(label),
-        breadcrumb + newPostBtn +
+        renderBreadcrumb('/forum/' + category) + newPostBtn +
         '<div style="clear:both"></div>' +
         newPostForm +
         '<table class="raw"><thead><tr><th>Title</th><th class="author">Author</th><th class="num">Replies</th><th class="date">Date</th></tr></thead><tbody>' +
@@ -1278,14 +1347,15 @@
         ? '<div class="msg msg-ok" style="margin-top:14px;padding:12px"><strong>Unlocked Link:</strong><br><a href="' + esc(post.link) + '" target="_blank" rel="noopener" style="color:var(--link);word-break:break-all">' + esc(post.link) + '</a></div>'
         : '<div class="msg msg-warn" style="margin-top:14px;padding:12px"><strong>Reply to this post, to unlock access.</strong></div>';
       var commentsHtml = comments.map(function (c) {
-        return '<div class="comment"><div class="comment-head">' + userNameCell(c.author, null, null) + ' &middot; ' + fmtDate(c.created_at) + '</div><div class="comment-body">' + esc(c.content) + '</div></div>';
+        return '<div class="comment"><div class="comment-head">' + userNameCell(c.author, c.author_role, c.author_banned) + ' &middot; ' + fmtDate(c.created_at) + '</div><div class="comment-body">' + esc(c.content) + '</div></div>';
       }).join('');
       var commentForm = state.user
         ? '<form id="forumCommentForm" method="post" style="margin-top:14px"><input type="hidden" name="post_id" value="' + id + '"><textarea name="content" placeholder="Write a comment to unlock the link..." required style="min-height:80px"></textarea><div style="margin-top:8px"><button class="btn btn-green" type="submit">Post Comment</button></div></form>'
         : '<p class="small" style="margin-top:14px"><a href="/login" data-link>Log in</a> to comment and unlock the link.</p>';
       view.innerHTML = panel(
         esc(post.title),
-        '<div class="paste-meta-line"><a href="/forum/' + esc(category) + '" data-link>« ' + esc(label) + '</a> &middot; <strong>' + esc(post.title) + '</strong> &middot; by ' + userNameCell(post.author, null, null) + ' &middot; ' + fmtDate(post.created_at) + '</div>' +
+        renderBreadcrumb('/forum/' + category + '/' + id) +
+        '<div class="paste-meta-line"><a href="/forum/' + esc(category) + '" data-link>« ' + esc(label) + '</a> &middot; <strong>' + esc(post.title) + '</strong> &middot; by ' + userNameCell(post.author, post.author_role, post.author_banned) + ' &middot; ' + fmtDate(post.created_at) + '</div>' +
         '<div class="paste-body" style="margin-top:10px">' + esc(post.description) + '</div>' +
         linkHtml +
         '<h3 style="margin:18px 0 8px">Comments (' + comments.length + ')</h3>' +
@@ -1323,12 +1393,14 @@
     }
 
     view.innerHTML =
+      renderBreadcrumb('/admin') +
       panel(
         'Admin Panel',
         '<div class="admin-tabs">' +
           '<button class="admin-tab active" data-tab="users">Users</button>' +
           '<button class="admin-tab" data-tab="roles">Roles</button>' +
           '<button class="admin-tab" data-tab="pastes">Pastes</button>' +
+          '<button class="admin-tab" data-tab="forum">Forum Posts</button>' +
           '<button class="admin-tab" data-tab="ads">Ad slots</button>' +
           '<button class="admin-tab" data-tab="logout">Exit panel</button>' +
           '</div>' +
@@ -1351,6 +1423,7 @@
         if (t === 'users') loadAdminUsers();
         else if (t === 'roles') loadAdminRoles();
         else if (t === 'pastes') loadAdminPastes();
+        else if (t === 'forum') loadAdminForumPosts();
         else if (t === 'ads') loadAdminAds();
       });
     }
@@ -1750,6 +1823,60 @@
         });
       });
     }
+  }
+
+  function loadAdminForumPosts() {
+    var body = document.getElementById('adminBody');
+    if (!body) return;
+    api('/admin/forum-posts', { admin: true }).then(function (data) {
+      if (!data.ok) {
+        body.innerHTML = msg('error', data.error || 'Could not load forum posts.');
+        return;
+      }
+      var rows = data.posts
+        .map(function (p) {
+          var categoryLabels = { gaming: 'Gaming', breach: 'Breach', stealer: 'Stealer' };
+          var catLabel = categoryLabels[p.category] || p.category;
+          return (
+            '<tr>' +
+            '<td class="num">' + p.id + '</td>' +
+            '<td><a href="/forum/' + esc(p.category) + '/' + p.id + '" data-link class="paste-title" target="_blank">' + esc(p.title) + '</a></td>' +
+            '<td class="cat-name"><span class="role-tag role-' + p.category + '">[' + esc(catLabel) + ']</span></td>' +
+            '<td class="author">' + userNameCell(p.author, p.author_role, p.author_banned) + '</td>' +
+            '<td class="num">' + (p.comment_count || 0) + '</td>' +
+            '<td class="date">' + fmtDate(p.created_at) + '</td>' +
+            '<td class="actions">' +
+            '<button class="btn btn-red" data-del="' + p.id + '" data-cat="' + esc(p.category) + '">Delete</button>' +
+            '</td>' +
+            '</tr>'
+          );
+        })
+        .join('');
+
+      body.innerHTML =
+        '<div class="panel-head" style="font-size:11px;font-weight:bold;text-transform:uppercase;padding:7px 12px;background:var(--bg-head);border-bottom:1px solid var(--border);color:var(--text-bright)">Forum Posts</div>' +
+        '<div class="panel-body" style="padding:12px">' +
+        '<table class="raw"><thead><tr>' +
+        '<th class="num">ID</th><th>Title</th><th>Category</th><th>Author</th><th class="num">Replies</th><th>Date Added</th><th>Actions</th>' +
+        '</tr></thead><tbody>' +
+        rows +
+        '</tbody></table>' +
+        '<p class="small" style="margin-top:8px">Delete a forum post permanently. This cannot be undone.</p>' +
+        '</div>';
+
+      var delBtns = body.querySelectorAll('[data-del]');
+      for (var i = 0; i < delBtns.length; i++) {
+        delBtns[i].addEventListener('click', function () {
+          if (!confirm('Delete this forum post permanently?')) return;
+          var id = this.getAttribute('data-del');
+          var cat = this.getAttribute('data-cat');
+          api('/admin/forum-posts/' + id + '/delete', { method: 'POST', admin: true, body: { category: cat } }).then(function (r) {
+            if (r.ok) loadAdminForumPosts();
+            else alert(r.error || 'Action failed');
+          });
+        });
+      }
+    });
   }
 
   // ------------------------------------------------------------ boot

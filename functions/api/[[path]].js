@@ -335,7 +335,11 @@ export async function onRequest(context) {
           await env.DB.prepare('UPDATE pastes SET consumed = 1 WHERE id = ?').bind(id).run();
         }
 
-        const comments = await env.DB.prepare('SELECT * FROM comments WHERE paste_id = ? ORDER BY created_at ASC').bind(id).all();
+        const comments = await env.DB.prepare(
+          `SELECT c.*, u.role AS author_role, u.banned AS author_banned
+           FROM comments c LEFT JOIN users u ON u.username = c.author
+           WHERE c.paste_id = ? ORDER BY c.created_at ASC`
+        ).bind(id).all();
         return json({
           ok: true,
           paste: shapePaste({ ...paste, views: paste.views + 1 }),
@@ -413,8 +417,10 @@ export async function onRequest(context) {
           `SELECT * FROM pastes WHERE author = ? AND is_private = 0 ORDER BY created_at DESC`
         ).bind(user.username).all();
         const comments = await env.DB.prepare(
-          `SELECT c.*, p.title AS paste_title FROM comments c
+          `SELECT c.*, p.title AS paste_title, u.role AS author_role, u.banned AS author_banned
+           FROM comments c
            LEFT JOIN pastes p ON p.id = c.paste_id
+           LEFT JOIN users u ON u.username = c.author
            WHERE c.author = ? ORDER BY c.created_at DESC LIMIT 50`
         ).bind(user.username).all();
         const pasteCount = await env.DB.prepare('SELECT COUNT(*) AS c FROM pastes WHERE author = ?').bind(user.username).first();
@@ -596,8 +602,9 @@ export async function onRequest(context) {
       if (category) {
         const { results: posts } = await env.DB.prepare(
           `SELECT fp.*,
-            (SELECT COUNT(*) FROM forum_comments fc WHERE fc.post_id = fp.id) AS comment_count
-           FROM forum_posts fp
+            (SELECT COUNT(*) FROM forum_comments fc WHERE fc.post_id = fp.id) AS comment_count,
+            u.role AS author_role, u.banned AS author_banned
+           FROM forum_posts fp LEFT JOIN users u ON u.username = fp.author
            WHERE fp.category = ?
            ORDER BY fp.created_at DESC LIMIT ? OFFSET ?`
         ).bind(category, PAGE_SIZE, offset).all();
@@ -622,8 +629,9 @@ export async function onRequest(context) {
 
       const post = await env.DB.prepare(
         `SELECT fp.*,
-          (SELECT COUNT(*) FROM forum_comments fc WHERE fc.post_id = fp.id) AS comment_count
-         FROM forum_posts fp WHERE fp.id = ?`
+          (SELECT COUNT(*) FROM forum_comments fc WHERE fc.post_id = fp.id) AS comment_count,
+          u.role AS author_role, u.banned AS author_banned
+         FROM forum_posts fp LEFT JOIN users u ON u.username = fp.author WHERE fp.id = ?`
       ).bind(id).first();
       if (!post) return err('Post not found', 404);
 
@@ -641,13 +649,30 @@ export async function onRequest(context) {
       const canSeeLink = isAuthor || isAdmin || hasCommented;
 
       const { results: comments } = await env.DB.prepare(
-        'SELECT * FROM forum_comments WHERE post_id = ? ORDER BY created_at ASC'
+        `SELECT fc.*, u.role AS author_role, u.banned AS author_banned
+         FROM forum_comments fc LEFT JOIN users u ON u.username = fc.author
+         WHERE fc.post_id = ? ORDER BY fc.created_at ASC`
       ).bind(id).all();
 
       return json({
         ok: true,
         post: { ...post, can_see_link: canSeeLink, link: canSeeLink ? post.link : null },
         comments: comments || [],
+      });
+    }
+
+    // ---- stats ----
+    if (path === '/stats' && method === 'GET') {
+      const [users, pastes, forumPosts] = await Promise.all([
+        env.DB.prepare('SELECT COUNT(*) as c FROM users').first(),
+        env.DB.prepare('SELECT COUNT(*) as c FROM pastes WHERE is_private = 0').first(),
+        env.DB.prepare('SELECT COUNT(*) as c FROM forum_posts').first(),
+      ]);
+      return json({
+        ok: true,
+        users: users?.c || 0,
+        pastes: pastes?.c || 0,
+        forum_posts: forumPosts?.c || 0,
       });
     }
 
