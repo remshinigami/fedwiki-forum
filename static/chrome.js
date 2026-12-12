@@ -260,9 +260,34 @@
     });
   }
 
+  function renderRecentUsers() {
+    var list = document.getElementById('recentUsers');
+    if (!list) return;
+    api('/widgets/recent-users').then(function (data) {
+      var rows = data && data.ok && data.users ? data.users : [];
+      if (!rows.length) {
+        list.innerHTML = '<li><em>No data available</em></li>';
+        return;
+      }
+      list.innerHTML = rows
+        .map(function (u) {
+          return (
+            '<li>' +
+            '<span>' + userNameCell(u.username, u.role) + '</span>' +
+            '<span class="widget-value">' + fmtDate(u.created_at) + '</span>' +
+            '</li>'
+          );
+        })
+        .join('');
+    }).catch(function () {
+      list.innerHTML = '<li><em>No data available</em></li>';
+    });
+  }
+
   function renderWidgets() {
     renderTopOperatives();
     renderRecentDispatches();
+    renderRecentUsers();
     renderServerStatus();
   }
 

@@ -42,7 +42,7 @@ function roleTag(role) {
 }
 
 function sideLink(href, ico, label, extra) {
-  return '<a href="' + href + '" class="side-link"' + (extra || '') + '><span class="ico">' + ico + '</span>' + label + '</a>';
+  return '<a href="' + href + '" class="side-link"' + (extra || '') + '>' + label + '</a>';
 }
 
 // ------------------------------------------------------------ pixel-art nav icons
@@ -202,10 +202,10 @@ function profileWidget(user) {
 
 export function navBar(user) {
   const profileLink = user
-    ? '<a href="/user/' + encodeURIComponent(user.username) + '" class="side-link"><span class="ico">' + pixelIcon('profile') + '</span>Profile</a>'
+    ? '<a href="/profile" class="side-link">Profile</a>'
     : '';
   const adminLink = user && user.role === 'admin'
-    ? '<a href="/admin" class="side-link admin-link" style="display:flex"><span class="ico">' + pixelIcon('admin') + '</span>Admin</a>'
+    ? '<a href="/admin" class="side-link admin-link" style="display:flex">Admin</a>'
     : '';
   return (
     '<aside class="sidebar" id="sidebar" aria-label="Sidebar">' +
@@ -214,11 +214,12 @@ export function navBar(user) {
     sideLink('/', pixelIcon('home'), 'Home') +
     sideLink('/pastes', pixelIcon('pastes'), 'Pastes') +
     sideLink('/forum', pixelIcon('forum'), 'Forum') +
+    sideLink('/services', pixelIcon('services'), 'Services') +
     sideLink('/users', pixelIcon('users'), 'Users') +
     sideLink('/upgrade', pixelIcon('upgrade'), 'Upgrades') +
     profileLink +
     adminLink +
-    '<a href="#" id="chatToggleBtn" class="side-link"><span class="ico">' + pixelIcon('chat') + '</span>Live Chat</a>' +
+    '<a href="#" id="chatToggleBtn" class="side-link">Live Chat</a>' + +
     sideLink('/tos', pixelIcon('terms'), 'Terms') +
     '</nav>' +
     '<div class="server-mini">' +

@@ -169,6 +169,7 @@
     { re: /^\/upload$/, handler: renderUpload },
     { re: /^\/users$/, handler: renderUsers },
     { re: /^\/user\/([^/]+)$/, handler: renderProfile },
+    { re: /^\/profile$/, handler: renderMyProfile },
     { re: /^\/login$/, handler: renderLogin },
     { re: /^\/register$/, handler: renderRegister },
     { re: /^\/upgrades?$/, handler: renderUpgrade },
@@ -177,6 +178,9 @@
     { re: /^\/forum$/, handler: renderForumIndex },
     { re: /^\/forum\/([a-z]+)$/, handler: renderForumCategory },
     { re: /^\/forum\/([a-z]+)\/(\d+)$/, handler: renderForumPost },
+    { re: /^\/services$/, handler: renderServices },
+    { re: /^\/services\/(\d+)\/success$/, handler: renderServiceSuccess },
+    { re: /^\/services\/(\d+)$/, handler: renderServiceDetail },
   ];
 
   function navigate(path, replace) {
@@ -233,8 +237,8 @@
     }
     if (profileLink) {
       if (state.user) {
-        profileLink.href = '/user/' + encodeURIComponent(state.user.username);
-        profileLink.setAttribute('data-nav', '/user/' + state.user.username);
+        profileLink.href = '/profile';
+        profileLink.setAttribute('data-nav', '/profile');
         profileLink.style.display = 'flex';
       } else {
         profileLink.style.display = 'none';
@@ -374,11 +378,13 @@
     var q = state.search;
     var page = state.homePage || 1;
     Promise.all([
-      api('/pastes?q=' + encodeURIComponent(q) + '&page=' + page),
-      api('/stats')
+      api('/pastes?q=' + encodeURIComponent(q) + '&page=' + page + '&perPage=10'),
+      api('/stats'),
+      api('/forum/categories')
     ]).then(function (results) {
       var data = results[0];
-      var stats = results[1].ok ? results[1] : { users: 0, pastes: 0, forum_posts: 0, comments: 0 };
+      var stats = results[1].ok ? results[1] : { users: 0, pastes: 0, forum_posts: 0, comments: 0, newest: null };
+      var catsData = results[2] && results[2].ok ? results[2] : { categories: [] };
       var pastes = data.ok && data.pastes ? data.pastes : [];
       var pag = data && data.pagination ? data.pagination : { page: 1, perPage: 5, total: 0, totalPages: 1 };
       var rows = '';
@@ -433,6 +439,43 @@
           renderPagination(pag, 'home')
       );
 
+      var catNames = { gaming: 'Gaming', breach: 'Breach', stealer: 'Stealer' };
+      var catDescs = {
+        gaming: 'Game threads, releases and discussion.',
+        breach: 'Breach news, dumps and discussion.',
+        stealer: 'Stealer logs, builders and discussion.',
+      };
+      var forumRows = (catsData.categories || [])
+        .map(function (c) {
+          var latestHtml = c.latest
+            ? '<div class="forum-cat-latest">Latest: <a href="/forum/' + esc(c.slug) + '/' + c.latest.id + '" data-link>' +
+              esc(c.latest.title) + '</a> by ' + userNameCell(c.latest.author, c.latest.author_role, false) +
+              ' &middot; ' + fmtDate(c.latest.created_at) + '</div>'
+            : '<div class="forum-cat-latest">No threads yet.</div>';
+          return (
+            '<div class="forum-cat-row">' +
+            '<div><a class="forum-cat-name" href="/forum/' + esc(c.slug) + '" data-link>' + esc(catNames[c.slug] || c.slug) + '</a>' +
+            '<div class="forum-cat-desc">' + esc(catDescs[c.slug] || '') + '</div>' + latestHtml + '</div>' +
+            '<div class="forum-cat-counts"><b>' + c.threads + '</b> threads<br><b>' + c.comments + '</b> posts</div>' +
+            '</div>'
+          );
+        })
+        .join('');
+      if (!forumRows) forumRows = '<div class="empty-row" style="padding:14px 16px">No categories available.</div>';
+      var forumsPanel = panel('Forum', forumRows);
+
+      var statsWidget =
+        '<div class="sidebar-widget">' +
+        '<div class="widget-head">Forum Statistics</div>' +
+        '<div class="widget-body">' +
+        '<div class="kv"><span class="k">Threads</span><span class="v">' + (stats.forum_posts || 0) + '</span></div>' +
+        '<div class="kv"><span class="k">Posts</span><span class="v">' + (stats.comments || 0) + '</span></div>' +
+        '<div class="kv"><span class="k">Members</span><span class="v">' + (stats.users || 0) + '</span></div>' +
+        '<div class="kv"><span class="k">Newest member</span><span class="v">' +
+        (stats.newest ? userNameCell(stats.newest.username, stats.newest.role, false) : '-') +
+        '</span></div>' +
+        '</div></div>';
+
       var dispatchesWidget =
         '<div class="sidebar-widget">' +
         '<div class="widget-head">Recent Forum Dispatches</div>' +
@@ -445,11 +488,17 @@
         '<div class="widget-body"><ul class="widget-list" id="topOperatives"><li><em>Loading...</em></li></ul></div>' +
         '</div>';
 
+      var recentUsersWidget =
+        '<div class="sidebar-widget">' +
+        '<div class="widget-head">Recent Users</div>' +
+        '<div class="widget-body"><ul class="widget-list" id="recentUsers"><li><em>Loading...</em></li></ul></div>' +
+        '</div>';
+
       view.innerHTML =
         statsHtml +
         '<div class="home-grid">' +
-        '<div>' + welcomePanel + latestPanel + '</div>' +
-        '<div>' + dispatchesWidget + operativesWidget + '</div>' +
+        '<div>' + welcomePanel + forumsPanel + latestPanel + '</div>' +
+        '<div>' + dispatchesWidget + operativesWidget + recentUsersWidget + statsWidget + '</div>' +
         '</div>';
 
       var input = document.getElementById('homeSearch');
@@ -750,6 +799,428 @@
     });
   }
 
+  // ------------------------------------------------------------ services marketplace
+
+  function roleColor(role) {
+    var map = { admin: '#ff4545', swatted: '#ffffff', fedded: '#d93b3b', officer: '#9aa0a8', member: '#e6e6e6' };
+    return map[role] || map.member;
+  }
+
+  function fmtPrice(cents, currency) {
+    var sym = { EUR: '€', USD: '$', GBP: '£' };
+    var c = (currency || 'EUR').toUpperCase();
+    return (sym[c] || c + ' ') + (Number(cents || 0) / 100).toFixed(2);
+  }
+
+  function starsHtml(avg, big) {
+    var n = avg == null ? 0 : Math.round(avg);
+    var out = '<span class="stars' + (big ? ' big' : '') + '" title="' + (avg == null ? 'No ratings yet' : avg + ' out of 5') + '">';
+    for (var i = 1; i <= 5; i++) out += '<span class="' + (i <= n ? 'on' : '') + '">★</span>';
+    return out + '</span>';
+  }
+
+  function renderServices() {
+    var loggedIn = !!state.user;
+    view.innerHTML =
+      '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">' +
+      '<h2 style="font-size:20px;font-weight:700;color:#fff;margin:0">Services</h2>' +
+      '<span class="small">Everyone can offer a service. Buyers pay the seller directly through secure checkout.</span>' +
+      '<span style="margin-left:auto" class="searchbar">' +
+      '<input type="search" id="svcSearch" placeholder="Search services">' +
+      (loggedIn ? '<button class="btn" id="svcNewToggle" type="button">New Service</button>' : '<a class="btn" href="/login" data-link>Log in to sell</a>') +
+      '</span></div>' +
+      '<div id="svcFormWrap" style="display:none;margin-bottom:16px">' +
+      panel('Offer a new service',
+        '<div id="svcFormMsg"></div>' +
+        '<div class="form-row"><label for="svcTitle">Name</label><input type="text" id="svcTitle" maxlength="120" placeholder="e.g. Steam account with GTA V"></div>' +
+        '<div class="form-row"><label for="svcDesc">Description</label><textarea id="svcDesc" maxlength="4000" rows="5" placeholder="What is included, delivery time, requirements..."></textarea></div>' +
+        '<div class="form-row"><label for="svcPrice">Price</label>' +
+        '<div style="display:flex;gap:8px"><input type="number" id="svcPrice" min="0.01" step="0.01" placeholder="9.99" style="flex:1">' +
+        '<select id="svcCurrency" style="width:110px"><option value="EUR">EUR</option><option value="USD">USD</option><option value="GBP">GBP</option></select></div></div>' +
+        '<div class="form-row"><label for="svcImage">Example picture (optional)</label><input type="file" id="svcImage" accept="image/png,image/jpeg,image/webp,image/gif">' +
+        '<div class="small" style="margin-top:4px">One picture showing an example of what you sell.</div></div>' +
+        '<div class="btn-row"><button class="btn" id="svcCreateBtn" type="button">Publish service</button></div>') +
+      '</div>' +
+      '<div class="svc-grid" id="svcGrid"><em>Loading services...</em></div>';
+
+    function load(q) {
+      var grid = document.getElementById('svcGrid');
+      api('/services?page=1&perPage=24' + (q ? '&q=' + encodeURIComponent(q) : '')).then(function (r) {
+        if (!r.ok) { grid.innerHTML = msg('error', r.error || 'Could not load services.'); return; }
+        if (!r.services.length) {
+          grid.innerHTML = '<div class="empty-row">No services listed yet. ' + (loggedIn ? 'Be the first to offer one.' : '') + '</div>';
+          return;
+        }
+        grid.innerHTML = r.services.map(function (s) {
+          var thumb = s.image
+            ? '<div class="svc-thumb" style="background-image:url(' + esc(mediaUrl(s.image)) + ')"></div>'
+            : '<div class="svc-thumb">No image</div>';
+          return (
+            '<div class="svc-card">' + thumb +
+            '<div class="svc-body">' +
+            '<a class="svc-title" href="/services/' + s.id + '" data-link>' + esc(s.title) + '</a>' +
+            '<div class="svc-seller">by ' + userNameCell(s.seller, s.seller_role, s.seller_banned) + ' &middot; ' + fmtDate(s.created_at) + '</div>' +
+            '<div>' + starsHtml(s.rating_avg) + ' <span class="small">' + (s.rating_avg == null ? 'No reviews' : s.rating_avg + ' (' + s.rating_count + ')') + '</span></div>' +
+            '<div class="svc-foot"><span class="svc-price">' + esc(fmtPrice(s.price_cents, s.price_currency)) + '</span>' +
+            '<a class="btn btn-grey" href="/services/' + s.id + '" data-link>View</a></div>' +
+            '</div></div>'
+          );
+        }).join('');
+      });
+    }
+    load('');
+
+    var searchInput = document.getElementById('svcSearch');
+    if (searchInput) {
+      var debounce = null;
+      searchInput.addEventListener('input', function () {
+        var v = searchInput.value.trim();
+        clearTimeout(debounce);
+        debounce = setTimeout(function () { load(v); }, 350);
+      });
+    }
+
+    var toggle = document.getElementById('svcNewToggle');
+    if (toggle) {
+      toggle.addEventListener('click', function () {
+        var w = document.getElementById('svcFormWrap');
+        if (w) w.style.display = w.style.display === 'none' ? '' : 'none';
+      });
+    }
+
+    var createBtn = document.getElementById('svcCreateBtn');
+    if (createBtn) {
+      createBtn.addEventListener('click', function () {
+        var box = document.getElementById('svcFormMsg');
+        var title = document.getElementById('svcTitle').value.trim();
+        var desc = document.getElementById('svcDesc').value.trim();
+        var price = document.getElementById('svcPrice').value;
+        var currency = document.getElementById('svcCurrency').value;
+        var imgFile = document.getElementById('svcImage');
+        createBtn.disabled = true;
+        var imgPromise = imgFile && imgFile.files && imgFile.files[0]
+          ? uploadFile(imgFile.files[0], 'service')
+          : Promise.resolve('');
+        imgPromise.then(function (ref) {
+          return api('/services', { method: 'POST', body: { title: title, description: desc, price: price, currency: currency, image: ref || '' } });
+        }).then(function (r) {
+          createBtn.disabled = false;
+          if (r.ok && r.service) {
+            navigate('/services/' + r.service.id);
+          } else {
+            box.innerHTML = msg('error', r.error || 'Could not publish the service.');
+          }
+        }).catch(function (e) {
+          createBtn.disabled = false;
+          box.innerHTML = msg('error', e.message || 'Upload failed.');
+        });
+      });
+    }
+  }
+
+  function renderServiceSuccess(m) {
+    var id = m[1];
+    view.innerHTML = panel('Payment received',
+      '<div class="msg msg-ok">Thank you! Your payment was completed successfully. The seller has been paid through Stripe.</div>' +
+      '<div class="btn-row"><a class="btn" href="/services/' + esc(id) + '" data-link>Back to service</a>' +
+      '<a class="btn btn-grey" href="/services" data-link>Browse services</a></div>');
+  }
+
+  function renderServiceDetail(m) {
+    var id = m[1];
+    api('/services/' + encodeURIComponent(id)).then(function (data) {
+      if (!data.ok) {
+        view.innerHTML = panel('Service', msg('error', data.error || 'Service not found.')) +
+          '<div class="btn-row"><a class="btn btn-grey" href="/services" data-link>Back to services</a></div>';
+        return;
+      }
+      var s = data.service;
+      var seller = data.seller || { username: s.seller, role: s.seller_role };
+      var rating = data.rating || { avg: null, count: 0, dist: [0, 0, 0, 0, 0] };
+      var me = state.user ? state.user.username : null;
+      var isMine = me && me.toLowerCase() === s.seller.toLowerCase();
+      var isAdmin = state.user && state.user.role === 'admin';
+      var canManage = isMine || isAdmin;
+
+      var hero = s.image
+        ? '<img src="' + esc(mediaUrl(s.image)) + '" alt="">'
+        : '<div class="svc-thumb" style="height:280px">No image</div>';
+
+      var sellerAvatar = seller.pfp
+        ? '<img src="' + esc(profileImg(seller.pfp)) + '" alt="" style="width:44px;height:44px;border-radius:8px;object-fit:cover">'
+        : '<span style="width:44px;height:44px;border-radius:8px;background:#262626;display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:#fff;font-size:18px">' + esc((s.seller || '?').charAt(0).toUpperCase()) + '</span>';
+
+      var followSellerBtn = '';
+      if (state.user && !isMine) {
+        followSellerBtn = ' <button class="btn btn-grey follow-btn" id="followSellerBtn" type="button" style="margin-left:auto;padding:6px 14px">Follow seller</button>';
+      }
+
+      var distRows = '';
+      for (var d = 5; d >= 1; d--) {
+        var cnt = rating.dist[d - 1] || 0;
+        var pctD = rating.count ? Math.round((cnt / rating.count) * 100) : 0;
+        distRows += '<div class="dist-row"><span style="width:28px">' + d + ' ★</span><span class="dist-track"><span class="dist-fill" style="display:block;width:' + pctD + '%"></span></span><span style="width:36px;text-align:right">' + cnt + '</span></div>';
+      }
+
+      var reviewsHtml = '';
+      if (data.reviews && data.reviews.length) {
+        reviewsHtml = data.reviews.map(function (r) {
+          var del = (me && me === r.author) || isAdmin
+            ? ' <button class="del-link" type="button" data-delreview="' + r.id + '">Delete</button>' : '';
+          return (
+            '<div class="review-row">' +
+            '<div class="rev-head">' + userNameCell(r.author, r.author_role, r.author_banned) + ' ' + starsHtml(r.rating) +
+            '<span class="rev-date">' + fmtDate(r.created_at) + '</span><span style="margin-left:auto">' + del + '</span></div>' +
+            (r.body ? '<div class="rev-body">' + esc(r.body) + '</div>' : '') +
+            '</div>'
+          );
+        }).join('');
+      } else {
+        reviewsHtml = '<div class="empty-row">No reviews yet.</div>';
+      }
+
+      var reviewForm = '';
+      if (state.user && !isMine) {
+        reviewForm =
+          '<div style="border-top:1px solid #1e1e1e;margin-top:14px;padding-top:14px">' +
+          '<div class="small" style="margin-bottom:6px">Your rating</div>' +
+          '<div class="star-input" id="starInput">' +
+          [1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-star="' + n + '">★</button>'; }).join('') +
+          '</div>' +
+          '<div class="form-row" style="margin-top:10px"><textarea id="reviewBody" maxlength="2000" rows="3" placeholder="Write a review (optional)"></textarea></div>' +
+          '<div id="reviewMsg"></div>' +
+          '<div class="btn-row"><button class="btn" id="reviewSubmit" type="button">Submit review</button></div>' +
+          '</div>';
+      } else if (isMine) {
+        reviewForm = '<div class="small" style="margin-top:12px">This is your service. You cannot review it yourself.</div>';
+      } else {
+        reviewForm = '<div class="btn-row" style="margin-top:12px"><a class="btn btn-grey" href="/login" data-link>Log in to review</a></div>';
+      }
+
+      var commentsHtml = '';
+      if (data.comments && data.comments.length) {
+        commentsHtml = data.comments.map(function (c) {
+          var del = (me && me === c.author) || isAdmin
+            ? ' <button class="del-link" type="button" data-delcomment="' + c.id + '">Delete</button>' : '';
+          return (
+            '<div class="svc-comment">' +
+            '<div class="rev-head">' + userNameCell(c.author, c.author_role, c.author_banned) +
+            '<span class="rev-date">' + fmtDate(c.created_at) + '</span><span style="margin-left:auto">' + del + '</span></div>' +
+            '<div class="rev-body">' + esc(c.body) + '</div>' +
+            '</div>'
+          );
+        }).join('');
+      } else {
+        commentsHtml = '<div class="empty-row">No comments yet.</div>';
+      }
+
+      var commentForm = state.user
+        ? '<div style="border-top:1px solid #1e1e1e;margin-top:14px;padding-top:14px">' +
+          '<div id="commentMsg"></div>' +
+          '<div class="form-row"><textarea id="commentBody" maxlength="1000" rows="3" placeholder="Ask the seller a question..."></textarea></div>' +
+          '<div class="btn-row"><button class="btn btn-grey" id="commentSubmit" type="button">Post comment</button></div></div>'
+        : '<div class="btn-row" style="margin-top:12px"><a class="btn btn-grey" href="/login" data-link>Log in to comment</a></div>';
+
+      var buyArea;
+      if (isMine) {
+        buyArea = '<div class="small">This is your listing.</div><div id="buyMsg"></div>';
+      } else if (!state.user) {
+        buyArea = '<a class="btn" href="/login" data-link style="display:block;text-align:center">Log in to buy</a><div id="buyMsg"></div>';
+      } else if (!data.paymentsConfigured) {
+        buyArea = '<button class="btn" type="button" disabled style="display:block;width:100%;opacity:.55">Buy now</button>' +
+          '<div class="small" style="margin-top:8px">Payments are not connected yet. The site admin must add Stripe keys (STRIPE_SECRET_KEY) before checkout works.</div><div id="buyMsg"></div>';
+      } else {
+        buyArea = '<button class="btn" id="buyBtn" type="button" style="display:block;width:100%">Buy now</button>' +
+          '<div class="small" style="margin-top:8px">Secure card payment via Stripe. The seller receives the money.</div><div id="buyMsg"></div>';
+      }
+
+      var manageArea = '';
+      if (canManage) {
+        manageArea =
+          '<div style="border-top:1px solid #1e1e1e;margin-top:16px;padding-top:14px">' +
+          '<button class="btn btn-grey" id="svcEditToggle" type="button" style="width:100%">Edit service</button>' +
+          '<div id="svcEditWrap" style="display:none;margin-top:12px">' +
+          '<div id="svcEditMsg"></div>' +
+          '<div class="form-row"><label>Name</label><input type="text" id="editTitle" maxlength="120" value="' + esc(s.title) + '"></div>' +
+          '<div class="form-row"><label>Description</label><textarea id="editDesc" maxlength="4000" rows="4">' + esc(s.description) + '</textarea></div>' +
+          '<div class="form-row"><label>Price</label><div style="display:flex;gap:8px"><input type="number" id="editPrice" min="0.01" step="0.01" value="' + (s.price_cents / 100).toFixed(2) + '" style="flex:1">' +
+          '<select id="editCurrency" style="width:110px">' +
+          ['EUR', 'USD', 'GBP'].map(function (c) { return '<option value="' + c + '"' + (c === s.price_currency ? ' selected' : '') + '>' + c + '</option>'; }).join('') +
+          '</select></div></div>' +
+          '<div class="form-row"><label>Picture</label><input type="file" id="editImage" accept="image/png,image/jpeg,image/webp,image/gif"></div>' +
+          '<div class="btn-row"><button class="btn" id="svcSaveBtn" type="button">Save changes</button>' +
+          '<button class="btn btn-grey" id="svcHideBtn" type="button">' + (s.status === 'hidden' ? 'Show listing' : 'Hide listing') + '</button>' +
+          '<button class="btn btn-grey" id="svcDeleteBtn" type="button">Delete</button></div>' +
+          '</div><div id="svcManageMsg"></div></div>';
+      }
+
+      view.innerHTML =
+        '<div class="btn-row" style="margin-bottom:12px"><a class="btn btn-grey" href="/services" data-link>&larr; All services</a></div>' +
+        '<div class="svc-detail">' +
+        '<div>' +
+        '<div class="svc-hero">' + hero + '</div>' +
+        panel('Description', '<div style="font-size:14px;color:#d6d6d6;white-space:pre-wrap;word-break:break-word">' + esc(s.description) + '</div>') +
+        panel('Reviews',
+          '<div class="rating-summary"><span class="rating-big">' + (rating.avg == null ? '-' : rating.avg) + '</span>' +
+          '<span>' + starsHtml(rating.avg, true) + '<div class="small" style="margin-top:4px">' + rating.count + ' review' + (rating.count === 1 ? '' : 's') + '</div></span>' +
+          '<span style="flex:1;max-width:230px;margin-left:auto">' + distRows + '</span></div>' +
+          reviewsHtml + reviewForm) +
+        panel('Comments', commentsHtml + commentForm) +
+        '</div>' +
+        '<div>' +
+        panel('',
+          '<div style="font-size:19px;font-weight:700;color:#fff">' + esc(s.title) + '</div>' +
+          '<div style="display:flex;align-items:center;gap:10px;margin-top:12px">' + sellerAvatar +
+          '<span>' + userNameCell(s.seller, s.seller_role, s.seller_banned) +
+          '<div class="small">' + ((seller.points || 0) + ' points &middot; member since ' + fmtDate(seller.created_at)) + '</div></span>' +
+          followSellerBtn + '</div>' +
+          '<div style="margin-top:14px">' + starsHtml(rating.avg) + ' <span class="small">' + (rating.avg == null ? 'No reviews yet' : rating.avg + ' / 5 from ' + rating.count + ' reviews') + '</span></div>' +
+          '<div class="svc-price" style="font-size:26px;margin-top:12px">' + esc(fmtPrice(s.price_cents, s.price_currency)) + '</div>' +
+          '<div style="margin-top:12px">' + buyArea + '</div>' +
+          '<div class="kv" style="margin-top:14px"><span class="k">Listed</span><span class="v">' + fmtDate(s.created_at) + '</span></div>' +
+          '<div class="kv"><span class="k">Status</span><span class="v">' + esc(s.status) + '</span></div>' +
+          manageArea) +
+        '</div>' +
+        '</div>';
+
+      function refresh() { renderServiceDetail(m); }
+
+      // follow seller
+      var fsb = document.getElementById('followSellerBtn');
+      if (fsb) {
+        fsb.addEventListener('click', function () {
+          api('/users/' + encodeURIComponent(s.seller) + '/follow', { method: 'POST', body: {} }).then(function (r) {
+            if (r.ok) fsb.textContent = r.following ? 'Following' : 'Follow seller';
+          });
+        });
+      }
+
+      // buy
+      var buyBtn = document.getElementById('buyBtn');
+      if (buyBtn) {
+        buyBtn.addEventListener('click', function () {
+          var box = document.getElementById('buyMsg');
+          buyBtn.disabled = true;
+          box.innerHTML = msg('info', 'Creating secure checkout...');
+          api('/services/' + s.id + '/buy', { method: 'POST', body: {} }).then(function (r) {
+            if (r.ok && r.url) { location.href = r.url; return; }
+            buyBtn.disabled = false;
+            box.innerHTML = msg('error', r.error || 'Checkout failed.');
+          });
+        });
+      }
+
+      // star input
+      var starInput = document.getElementById('starInput');
+      var chosenRating = 0;
+      if (starInput) {
+        starInput.addEventListener('click', function (e) {
+          var b = e.target.closest ? e.target.closest('[data-star]') : null;
+          if (!b) return;
+          chosenRating = parseInt(b.getAttribute('data-star'), 10);
+          var btns = starInput.querySelectorAll('button');
+          for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('on', parseInt(btns[i].getAttribute('data-star'), 10) <= chosenRating);
+        });
+      }
+      var reviewSubmit = document.getElementById('reviewSubmit');
+      if (reviewSubmit) {
+        reviewSubmit.addEventListener('click', function () {
+          var box = document.getElementById('reviewMsg');
+          if (!chosenRating) { box.innerHTML = msg('error', 'Pick a star rating first.'); return; }
+          api('/services/' + s.id + '/reviews', {
+            method: 'POST',
+            body: { rating: chosenRating, body: document.getElementById('reviewBody').value },
+          }).then(function (r) {
+            if (r.ok) refresh();
+            else box.innerHTML = msg('error', r.error || 'Could not submit review.');
+          });
+        });
+      }
+
+      var commentSubmit = document.getElementById('commentSubmit');
+      if (commentSubmit) {
+        commentSubmit.addEventListener('click', function () {
+          var box = document.getElementById('commentMsg');
+          api('/services/' + s.id + '/comments', {
+            method: 'POST',
+            body: { body: document.getElementById('commentBody').value },
+          }).then(function (r) {
+            if (r.ok) refresh();
+            else box.innerHTML = msg('error', r.error || 'Could not post comment.');
+          });
+        });
+      }
+
+      view.addEventListener('click', function (e) {
+        var dr = e.target.getAttribute ? e.target.getAttribute('data-delreview') : null;
+        if (dr) {
+          api('/services/' + s.id + '/reviews', { method: 'DELETE', body: {} }).then(function (r) { if (r.ok) refresh(); });
+          return;
+        }
+        var dc = e.target.getAttribute ? e.target.getAttribute('data-delcomment') : null;
+        if (dc) {
+          api('/services/' + s.id + '/comments/' + dc, { method: 'DELETE', body: {} }).then(function (r) { if (r.ok) refresh(); });
+        }
+      });
+
+      // manage: edit / hide / delete
+      if (canManage) {
+        var et = document.getElementById('svcEditToggle');
+        if (et) et.addEventListener('click', function () {
+          var w = document.getElementById('svcEditWrap');
+          if (w) w.style.display = w.style.display === 'none' ? '' : 'none';
+        });
+        var saveBtn = document.getElementById('svcSaveBtn');
+        if (saveBtn) saveBtn.addEventListener('click', function () {
+          var box = document.getElementById('svcEditMsg');
+          var imgFile = document.getElementById('editImage');
+          var pending = imgFile && imgFile.files && imgFile.files[0] ? uploadFile(imgFile.files[0], 'service') : Promise.resolve(null);
+          pending.then(function (ref) {
+            var body = {
+              title: document.getElementById('editTitle').value,
+              description: document.getElementById('editDesc').value,
+              price: document.getElementById('editPrice').value,
+              currency: document.getElementById('editCurrency').value,
+            };
+            if (ref) body.image = ref;
+            return api('/services/' + s.id, { method: 'PATCH', body: body });
+          }).then(function (r) {
+            if (r.ok) refresh();
+            else box.innerHTML = msg('error', r.error || 'Save failed.');
+          }).catch(function (errE) {
+            box.innerHTML = msg('error', errE.message || 'Upload failed.');
+          });
+        });
+        var hideBtn = document.getElementById('svcHideBtn');
+        if (hideBtn) hideBtn.addEventListener('click', function () {
+          api('/services/' + s.id, { method: 'PATCH', body: { status: s.status === 'hidden' ? 'active' : 'hidden' } })
+            .then(function (r) { if (r.ok) refresh(); });
+        });
+        var delBtn = document.getElementById('svcDeleteBtn');
+        if (delBtn) delBtn.addEventListener('click', function () {
+          if (!window.confirm('Delete this service permanently?')) return;
+          api('/services/' + s.id, { method: 'DELETE', body: {} }).then(function (r) {
+            if (r.ok) navigate('/services');
+          });
+        });
+      }
+    });
+  }
+
+  function renderMyProfile() {
+    if (!state.user) {
+      view.innerHTML = panel(
+        'Profile',
+        msg('error', 'You must be logged in to edit your profile.') +
+          '<div class="btn-row"><a class="btn btn-gold" href="/login" data-link>Log in</a></div>'
+      );
+      return;
+    }
+    var link = document.getElementById('navProfile');
+    if (link) link.classList.add('active');
+    renderProfile(['', state.user.username]);
+  }
+
   function renderProfile(m) {
     var name = decodeURIComponent(m[1]);
     api('/users/' + encodeURIComponent(name)).then(function (data) {
@@ -801,6 +1272,9 @@
         ? panel(
             'Edit profile',
             '<div id="profMsg"></div>' +
+              '<div class="form-row"><label for="profName">Username</label><input type="text" id="profName" maxlength="32" value="' +
+              esc(u.username) +
+              '"></div>' +
               '<div class="form-row"><label for="bioInput">Bio</label><textarea id="bioInput" maxlength="2000">' +
               esc(u.bio) +
               '</textarea></div>' +
@@ -828,56 +1302,168 @@
           )
         : '';
 
-      var nameChangeBox = '';
-      if (isSelf && state.user.limits && state.user.limits.nameChanges > 0) {
-        nameChangeBox = panel(
-          'Change username',
-          '<div id="nameMsg"></div>' +
-            '<div class="form-row"><label for="newName">New username</label>' +
-            '<input type="text" id="newName" maxlength="32"></div>' +
-            '<div class="btn-row"><button class="btn" id="nameBtn">Change username</button>' +
-            '<span class="small">' +
-            (state.user.stats ? state.user.stats.nameChanges : 0) +
-            ' of ' +
-            state.user.limits.nameChanges +
-            ' used</span></div>'
-        );
+      var follows = data.follows || { followers: 0, following: 0, isFollowing: false };
+      var points = (data.user && data.user.points) || 0;
+      var roleLabels = { member: 'Member', officer: 'Officer', fedded: 'Fedded', swatted: 'Swatted', admin: 'Admin' };
+      var thresholds = [
+        { at: 25, role: 'Officer' },
+        { at: 50, role: 'Fedded' },
+        { at: 100, role: 'Swatted' },
+      ];
+      var nextTier = null;
+      for (var ti = 0; ti < thresholds.length; ti++) {
+        if (points < thresholds[ti].at) { nextTier = thresholds[ti]; break; }
+      }
+      var levelHtml;
+      if (u.role === 'admin') {
+        levelHtml = '<div class="small">Maximum rank reached.</div><div class="level-track"><div class="level-fill" style="width:100%"></div></div>';
+      } else if (nextTier) {
+        var pct = Math.min(100, Math.round((points / nextTier.at) * 100));
+        levelHtml =
+          '<div class="kv"><span class="k">Points</span><span class="v">' + points + '</span></div>' +
+          '<div class="kv"><span class="k">Next rank</span><span class="v">' + esc(nextTier.role) + ' at ' + nextTier.at + ' pts</span></div>' +
+          '<div class="kv"><span class="k">Remaining</span><span class="v">' + (nextTier.at - points) + ' pts</span></div>' +
+          '<div class="level-track"><div class="level-fill" style="width:' + pct + '%"></div></div>';
+      } else {
+        levelHtml =
+          '<div class="kv"><span class="k">Points</span><span class="v">' + points + '</span></div>' +
+          '<div class="small">Top community rank (Swatted) reached. Claim it on the Upgrades tab if not yet active.</div>';
       }
 
-      view.innerHTML =
-        panel(
-          'Profile: ' + u.username,
-          '<img class="profile-banner" src="' + esc(profileImg(u.banner)) + '" alt="Profile banner">' +
-            '<div class="profile-head">' +
-            '<img class="profile-pfp" src="' + esc(profileImg(u.pfp)) + '" alt="Profile picture">' +
-            '<div style="flex:1">' +
-            '<div class="profile-name">' + esc(u.username) + roleBadge(u.role) + (u.banned ? ' <span class="username-banned">BANNED</span>' : '') + '</div>' +
-            '<div class="profile-sub">Registered ' + fmtDate(u.created_at) + '</div>' +
-            '<div class="profile-bio">' + esc(u.bio || 'No bio provided.') + '</div>' +
-            '<div class="stat-row">' +
-            '<div class="stat"><span class="stat-num">' + data.stats.pastes + '</span><span class="stat-lab">Pastes</span></div>' +
-            '<div class="stat"><span class="stat-num">' + data.stats.comments + '</span><span class="stat-lab">Comments</span></div>' +
-            '<div class="stat"><span class="stat-num">' + ((data.user && data.user.points) || 0) + '</span><span class="stat-lab">Points ◆</span></div>' +
-            '<div class="stat"><span class="stat-num">' + (state.user && isSelf ? state.user.stats.privates : 0) + '</span><span class="stat-lab">Private</span></div>' +
-            '</div>' +
-            '</div></div>'
-        ) +
+      var avatarHtml = u.pfp
+        ? '<img class="prof-avatar" src="' + esc(profileImg(u.pfp)) + '" alt="Profile picture">'
+        : '<div class="prof-avatar prof-avatar-fallback">' + esc((u.username || '?').charAt(0).toUpperCase()) + '</div>';
+      var bannerHtml = u.banner
+        ? '<div class="prof-banner" style="background-image:url(' + esc(profileImg(u.banner)) + ')"></div>'
+        : '<div class="prof-banner none">No banner</div>';
+
+      var followBtnHtml = '';
+      if (isSelf) {
+        followBtnHtml = '<button class="btn btn-grey" id="editProfToggle" type="button">Edit profile</button>';
+      } else if (state.user) {
+        followBtnHtml =
+          '<button class="btn follow-btn' + (follows.isFollowing ? ' following' : '') + '" id="followBtn" type="button">' +
+          (follows.isFollowing ? 'Following' : 'Follow') + '</button>';
+      } else {
+        followBtnHtml = '<a class="btn btn-grey" href="/login" data-link>Log in to follow</a>';
+      }
+
+      var pastesPanel =
         panel(
           'Published Pastes',
           '<table class="raw"><thead><tr><th class="num">Views</th><th class="num">Comments</th><th>Title</th><th>Date Added</th></tr></thead>' +
-            '<tbody>' +
-            pasteRows +
-            '</tbody></table>'
-        ) +
+            '<tbody>' + pasteRows + '</tbody></table>'
+        );
+      var commentsPanel =
         panel(
           'Comments',
           '<table class="raw"><thead><tr><th>Paste</th><th>Comment</th><th>Date</th></tr></thead>' +
-            '<tbody>' +
-            commentRows +
-            '</tbody></table>'
-        ) +
-        editBox +
-        nameChangeBox;
+            '<tbody>' + commentRows + '</tbody></table>'
+        );
+
+      view.innerHTML =
+        '<div class="prof-card">' +
+        bannerHtml +
+        '<div class="prof-headrow">' + avatarHtml +
+        '<div class="prof-id">' +
+        '<div class="prof-name" style="color:' + roleColor(u.role) + '">' + esc(u.username) + roleBadge(u.role) + (u.banned ? ' <span class="username-banned">BANNED</span>' : '') + '</div>' +
+        '<div class="prof-meta">' +
+        '<span>' + data.stats.pastes + ' pastes</span>' +
+        '<span>' + data.stats.comments + ' comments</span>' +
+        '<span>' + points + ' points</span>' +
+        '<span><a href="#" id="flFollowersLink">' + follows.followers + ' followers</a></span>' +
+        '<span><a href="#" id="flFollowingLink">' + follows.following + ' following</a></span>' +
+        '<span>Joined ' + fmtDate(u.created_at) + '</span>' +
+        '</div></div>' +
+        '<div class="prof-actions">' + followBtnHtml + '</div>' +
+        '</div>' +
+        '<div class="prof-tabs">' +
+        '<button class="prof-tab active" type="button" data-tab="overview">Overview</button>' +
+        '<button class="prof-tab" type="button" data-tab="pastes">Pastes</button>' +
+        '<button class="prof-tab" type="button" data-tab="comments">Comments</button>' +
+        '</div>' +
+        '</div>' +
+        '<div id="followListBox" style="margin-top:16px"></div>' +
+        '<div id="ptab-overview" style="margin-top:16px">' +
+        '<div class="prof-cols">' +
+        '<div>' +
+        '<div class="mini-card"><h4>About</h4><div style="font-size:13.5px;color:#cfcfcf;white-space:pre-wrap;word-break:break-word">' + esc(u.bio || 'No bio provided.') + '</div></div>' +
+        '<div class="mini-card"><h4>Details</h4>' +
+        '<div class="kv"><span class="k">Joined</span><span class="v">' + fmtDate(u.created_at) + '</span></div>' +
+        '<div class="kv"><span class="k">Role</span><span class="v">' + esc(roleLabels[u.role] || u.role || 'Member') + '</span></div>' +
+        '<div class="kv"><span class="k">Followers</span><span class="v" id="kvFollowers">' + follows.followers + '</span></div>' +
+        '<div class="kv"><span class="k">Following</span><span class="v">' + follows.following + '</span></div>' +
+        '</div>' +
+        '<div class="mini-card"><h4>Level</h4>' + levelHtml + '</div>' +
+        '</div>' +
+        '<div>' + pastesPanel + commentsPanel + '</div>' +
+        '</div>' +
+        '</div>' +
+        '<div id="ptab-pastes" style="display:none;margin-top:16px">' + pastesPanel + '</div>' +
+        '<div id="ptab-comments" style="display:none;margin-top:16px">' + commentsPanel + '</div>' +
+        (isSelf ? '<div id="editBoxWrap" style="display:none;margin-top:16px">' + editBox + '</div>' : '');
+
+      // profile tabs
+      var tabBtns = view.querySelectorAll('.prof-tab');
+      for (var tb = 0; tb < tabBtns.length; tb++) {
+        tabBtns[tb].addEventListener('click', function () {
+          var t = this.getAttribute('data-tab');
+          for (var x = 0; x < tabBtns.length; x++) tabBtns[x].classList.toggle('active', tabBtns[x] === this);
+          ['overview', 'pastes', 'comments'].forEach(function (id) {
+            var p = document.getElementById('ptab-' + id);
+            if (p) p.style.display = id === t ? '' : 'none';
+          });
+        });
+      }
+
+      // edit profile toggle
+      var editToggle = document.getElementById('editProfToggle');
+      if (editToggle) {
+        editToggle.addEventListener('click', function () {
+          var w = document.getElementById('editBoxWrap');
+          if (w) w.style.display = w.style.display === 'none' ? '' : 'none';
+        });
+      }
+
+      // follow / unfollow
+      var followBtn = document.getElementById('followBtn');
+      if (followBtn) {
+        followBtn.addEventListener('click', function () {
+          api('/users/' + encodeURIComponent(u.username) + '/follow', { method: 'POST', body: {} }).then(function (r) {
+            if (!r.ok) return;
+            followBtn.textContent = r.following ? 'Following' : 'Follow';
+            followBtn.classList.toggle('following', !!r.following);
+            var kv = document.getElementById('kvFollowers');
+            if (kv) kv.textContent = r.followers;
+            var fl = document.getElementById('flFollowersLink');
+            if (fl) fl.textContent = r.followers + ' followers';
+          });
+        });
+      }
+
+      // followers / following lists
+      function showFollowList(type) {
+        var box = document.getElementById('followListBox');
+        if (!box) return;
+        box.innerHTML = panel(type === 'followers' ? 'Followers' : 'Following', '<em>Loading...</em>');
+        api('/users/' + encodeURIComponent(u.username) + '/follows?type=' + type).then(function (r) {
+          if (!r.ok) { box.innerHTML = panel('Error', msg('error', r.error || 'Could not load list.')); return; }
+          if (!r.users.length) { box.innerHTML = panel(type === 'followers' ? 'Followers' : 'Following', '<div class="empty-row">Nobody here yet.</div>'); return; }
+          var rows = r.users.map(function (x) {
+            var av = x.pfp
+              ? '<img src="' + esc(profileImg(x.pfp)) + '" alt="" style="width:28px;height:28px;border-radius:6px;object-fit:cover">'
+              : '<span style="width:28px;height:28px;border-radius:6px;background:#262626;display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:#fff">' + esc((x.username || '?').charAt(0).toUpperCase()) + '</span>';
+            return '<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #1a1a1a">' + av +
+              '<span>' + userNameCell(x.username, x.role, x.banned) + '</span>' +
+              '<span class="small" style="margin-left:auto">' + fmtDate(x.created_at) + '</span></div>';
+          }).join('');
+          box.innerHTML = panel(type === 'followers' ? 'Followers' : 'Following', rows);
+        });
+      }
+      var flF = document.getElementById('flFollowersLink');
+      var flG = document.getElementById('flFollowingLink');
+      if (flF) flF.addEventListener('click', function (e) { e.preventDefault(); showFollowList('followers'); });
+      if (flG) flG.addEventListener('click', function (e) { e.preventDefault(); showFollowList('following'); });
 
       if (isSelf) {
         var pfpFile = document.getElementById('pfpFile');
@@ -933,6 +1519,7 @@
                 return api('/users/' + encodeURIComponent(u.username), {
                   method: 'PATCH',
                   body: {
+                    username: (document.getElementById('profName') || {}).value,
                     bio: document.getElementById('bioInput').value,
                     pfp: pfpRef ? pfpRef : u.pfp,
                     banner: bannerRef ? bannerRef : u.banner,
@@ -942,9 +1529,12 @@
               .then(function (r) {
                 if (r.ok) {
                   state.user = r.user;
-                  box.innerHTML = msg('ok', 'Profile saved.');
                   renderAccount();
-                  renderProfile(m);
+                  if (r.user.username !== u.username) {
+                    renderProfile(['', r.user.username]);
+                  } else {
+                    renderProfile(m);
+                  }
                 } else {
                   box.innerHTML = msg('error', r.error || 'Save failed.');
                 }
@@ -952,28 +1542,6 @@
           });
         }
 
-        var nb = document.getElementById('nameBtn');
-        if (nb) {
-          nb.addEventListener('click', function () {
-            api('/users/' + encodeURIComponent(u.username) + '/name', {
-              method: 'POST',
-              body: { username: document.getElementById('newName').value },
-            }).then(function (r) {
-              var box = document.getElementById('nameMsg');
-              if (r.ok) {
-                box.innerHTML = msg('ok', 'Username changed to ' + r.user.username + '.');
-                setToken(token());
-                state.user = r.user;
-                renderAccount();
-                setTimeout(function () {
-                  navigate('/user/' + encodeURIComponent(r.user.username));
-                }, 600);
-              } else {
-                box.innerHTML = msg('error', r.error || 'Change failed.');
-              }
-            });
-          });
-        }
       }
     });
   }

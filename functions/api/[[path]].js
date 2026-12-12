@@ -264,7 +264,7 @@ export async function onRequest(context) {
       const q = (url.searchParams.get('q') || '').trim();
       const author = (url.searchParams.get('author') || '').trim();
       const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10));
-      const perPage = 5;
+      const perPage = Math.min(25, Math.max(1, parseInt(url.searchParams.get('perPage') || '5', 10) || 5));
       const offset = (page - 1) * perPage;
 
       let sql = `SELECT p.id, p.title, p.author, p.views, p.comment_count, p.is_private, p.one_time,
@@ -442,9 +442,25 @@ export async function onRequest(context) {
         ).bind(user.username).all();
         const pasteCount = await env.DB.prepare('SELECT COUNT(*) AS c FROM pastes WHERE author = ?').bind(user.username).first();
         const commentCount = await env.DB.prepare('SELECT COUNT(*) AS c FROM comments WHERE author = ?').bind(user.username).first();
+        let followsInfo = { followers: 0, following: 0, isFollowing: false };
+        try {
+          const [fr, fg] = await Promise.all([
+            env.DB.prepare('SELECT COUNT(*) AS c FROM follows WHERE following = ?').bind(user.username).first(),
+            env.DB.prepare('SELECT COUNT(*) AS c FROM follows WHERE follower = ?').bind(user.username).first(),
+          ]);
+          followsInfo.followers = fr?.c || 0;
+          followsInfo.following = fg?.c || 0;
+          const viewer = await currentUser(env, request);
+          if (viewer && viewer.username.toLowerCase() !== user.username.toLowerCase()) {
+            const rel = await env.DB.prepare('SELECT follower FROM follows WHERE follower = ? AND following = ?')
+              .bind(viewer.username, user.username).first();
+            followsInfo.isFollowing = !!rel;
+          }
+        } catch (e) { /* follows table not migrated yet */ }
         return json({
           ok: true,
           user: await publicUser(user, env),
+          follows: followsInfo,
           pastes: (pastes.results || []).map(shapePaste),
           comments: comments.results || [],
           stats: { pastes: pasteCount?.c || 0, comments: commentCount?.c || 0 },
@@ -459,8 +475,26 @@ export async function onRequest(context) {
         const bio = String(body.bio ?? auth.user.bio).slice(0, 2000);
         const pfp = body.pfp ? String(body.pfp).slice(0, 400) : auth.user.pfp;
         const banner = body.banner ? String(body.banner).slice(0, 400) : auth.user.banner;
-        await env.DB.prepare('UPDATE users SET bio = ?, pfp = ?, banner = ? WHERE id = ?')
-          .bind(bio, pfp, banner, auth.user.id).run();
+        let newName = auth.user.username;
+        if (body.username != null && String(body.username).trim() !== '') {
+          newName = sanitizeName(body.username);
+          if (!/^[A-Za-z0-9_.\-]{3,32}$/.test(newName)) return err('Username must be 3-32 characters: letters, numbers, _ . -');
+          if (newName.toLowerCase() !== auth.user.username.toLowerCase()) {
+            const clash = await env.DB.prepare('SELECT id FROM users WHERE lower(username) = lower(?) AND id != ?').bind(newName, auth.user.id).first();
+            if (clash) return err('Username already taken', 409);
+          }
+        }
+        await env.DB.prepare('UPDATE users SET username = ?, bio = ?, pfp = ?, banner = ? WHERE id = ?')
+          .bind(newName, bio, pfp, banner, auth.user.id).run();
+        if (newName !== auth.user.username) {
+          const oldName = auth.user.username;
+          await env.DB.prepare('UPDATE pastes SET author = ? WHERE author = ?').bind(newName, oldName).run();
+          await env.DB.prepare('UPDATE comments SET author = ? WHERE author = ?').bind(newName, oldName).run();
+          await env.DB.prepare('UPDATE forum_posts SET author = ? WHERE author = ?').bind(newName, oldName).run();
+          await env.DB.prepare('UPDATE forum_comments SET author = ? WHERE author = ?').bind(newName, oldName).run();
+          await env.DB.prepare('INSERT INTO name_changes (username, old_name, new_name, created_at) VALUES (?, ?, ?, ?)')
+            .bind(newName, oldName, newName, Date.now()).run();
+        }
         const fresh = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(auth.user.id).first();
         return json({ ok: true, user: await publicUser(fresh, env) });
       }
@@ -697,14 +731,409 @@ export async function onRequest(context) {
       });
     }
 
+
+    // ---- forum categories summary (home panel) ----
+    if (path === '/forum/categories' && method === 'GET') {
+      const cats = [];
+      for (const slug of ['gaming', 'breach', 'stealer']) {
+        const [tc, cc, latest] = await Promise.all([
+          env.DB.prepare('SELECT COUNT(*) AS c FROM forum_posts WHERE category = ?').bind(slug).first(),
+          env.DB.prepare(
+            `SELECT COUNT(*) AS c FROM forum_comments fc
+             JOIN forum_posts fp ON fp.id = fc.post_id WHERE fp.category = ?`
+          ).bind(slug).first(),
+          env.DB.prepare(
+            `SELECT fp.id, fp.title, fp.author, fp.created_at, u.role AS author_role
+             FROM forum_posts fp LEFT JOIN users u ON u.username = fp.author
+             WHERE fp.category = ? ORDER BY fp.created_at DESC LIMIT 1`
+          ).bind(slug).first(),
+        ]);
+        cats.push({
+          slug,
+          threads: tc?.c || 0,
+          comments: cc?.c || 0,
+          latest: latest ? { id: latest.id, title: latest.title, author: latest.author, author_role: latest.author_role, created_at: latest.created_at } : null,
+        });
+      }
+      return json({ ok: true, categories: cats });
+    }
+
+    // ---- follows ----
+    const followMatch = path.match(/^\/users\/([^/]+)\/follow$/);
+    if (followMatch && method === 'POST') {
+      const auth = await requireUser(env, request);
+      if (auth.error) return auth.error;
+      const targetName = decodeURIComponent(followMatch[1]);
+      const target = await env.DB.prepare('SELECT username FROM users WHERE lower(username) = lower(?)').bind(targetName).first();
+      if (!target) return err('User not found', 404);
+      if (target.username.toLowerCase() === auth.user.username.toLowerCase()) return err('You cannot follow yourself');
+      const existing = await env.DB.prepare('SELECT follower FROM follows WHERE follower = ? AND following = ?')
+        .bind(auth.user.username, target.username).first();
+      let following;
+      if (existing) {
+        await env.DB.prepare('DELETE FROM follows WHERE follower = ? AND following = ?')
+          .bind(auth.user.username, target.username).run();
+        following = false;
+      } else {
+        await env.DB.prepare('INSERT INTO follows (follower, following, created_at) VALUES (?, ?, ?)')
+          .bind(auth.user.username, target.username, Date.now()).run();
+        following = true;
+      }
+      const [fr, fg] = await Promise.all([
+        env.DB.prepare('SELECT COUNT(*) AS c FROM follows WHERE following = ?').bind(target.username).first(),
+        env.DB.prepare('SELECT COUNT(*) AS c FROM follows WHERE follower = ?').bind(auth.user.username).first(),
+      ]);
+      return json({ ok: true, following, followers: fr?.c || 0, followingCount: fg?.c || 0 });
+    }
+
+    const followsListMatch = path.match(/^\/users\/([^/]+)\/follows$/);
+    if (followsListMatch && method === 'GET') {
+      const targetName = decodeURIComponent(followsListMatch[1]);
+      const target = await env.DB.prepare('SELECT username FROM users WHERE lower(username) = lower(?)').bind(targetName).first();
+      if (!target) return err('User not found', 404);
+      const type = url.searchParams.get('type') === 'following' ? 'following' : 'followers';
+      const { results } = type === 'followers'
+        ? await env.DB.prepare(
+            `SELECT u.username, u.role, u.pfp, u.banned, f.created_at
+             FROM follows f JOIN users u ON u.username = f.follower
+             WHERE f.following = ? ORDER BY f.created_at DESC LIMIT 200`
+          ).bind(target.username).all()
+        : await env.DB.prepare(
+            `SELECT u.username, u.role, u.pfp, u.banned, f.created_at
+             FROM follows f JOIN users u ON u.username = f.following
+             WHERE f.follower = ? ORDER BY f.created_at DESC LIMIT 200`
+          ).bind(target.username).all();
+      return json({
+        ok: true, type,
+        users: (results || []).map((u) => ({ username: u.username, role: u.role, pfp: mediaUrl(u.pfp), banned: !!u.banned, created_at: u.created_at })),
+      });
+    }
+
+    // ---- services marketplace ----
+    const SVC_CURRENCIES = ['EUR', 'USD', 'GBP'];
+
+    function shapeService(s) {
+      return {
+        id: s.id, seller: s.seller, seller_role: s.seller_role || 'member', seller_banned: !!s.seller_banned,
+        title: s.title, description: s.description, price_cents: s.price_cents, price_currency: s.price_currency,
+        image: mediaUrl(s.image), status: s.status, created_at: s.created_at,
+        rating_avg: s.rating_avg != null ? Math.round(s.rating_avg * 10) / 10 : null,
+        rating_count: s.rating_count || 0,
+      };
+    }
+
+    async function loadService(env, id) {
+      return env.DB.prepare(
+        `SELECT s.*, u.role AS seller_role, u.banned AS seller_banned, u.pfp AS seller_pfp,
+                (SELECT AVG(rating) FROM service_reviews r WHERE r.service_id = s.id) AS rating_avg,
+                (SELECT COUNT(*) FROM service_reviews r WHERE r.service_id = s.id) AS rating_count
+         FROM services s LEFT JOIN users u ON lower(u.username) = lower(s.seller)
+         WHERE s.id = ?`
+      ).bind(id).first();
+    }
+
+    async function ratingSummary(env, serviceId) {
+      const { results } = await env.DB.prepare(
+        'SELECT rating, COUNT(*) AS c FROM service_reviews WHERE service_id = ? GROUP BY rating'
+      ).bind(serviceId).all();
+      const dist = [0, 0, 0, 0, 0, 0];
+      let total = 0, sum = 0;
+      for (const r of results || []) { dist[r.rating] = r.c; total += r.c; sum += r.rating * r.c; }
+      return { avg: total ? Math.round((sum / total) * 10) / 10 : null, count: total, dist: dist.slice(1) };
+    }
+
+    function parsePrice(body) {
+      const raw = parseFloat(body.price != null ? body.price : (body.price_cents != null ? body.price_cents / 100 : 0));
+      if (!isFinite(raw) || raw <= 0 || raw > 100000) return null;
+      return Math.round(raw * 100);
+    }
+
+    if (path === '/services' && method === 'GET') {
+      const viewer = await currentUser(env, request);
+      const isAdmin = !!(viewer && viewer.role === 'admin');
+      const sellerQ = (url.searchParams.get('seller') || '').trim();
+      const q = (url.searchParams.get('q') || '').trim();
+      const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
+      const perPage = Math.min(24, Math.max(1, parseInt(url.searchParams.get('perPage') || '12', 10) || 12));
+      let sql =
+        `SELECT s.*, u.role AS seller_role, u.banned AS seller_banned,
+                (SELECT AVG(rating) FROM service_reviews r WHERE r.service_id = s.id) AS rating_avg,
+                (SELECT COUNT(*) FROM service_reviews r WHERE r.service_id = s.id) AS rating_count
+         FROM services s LEFT JOIN users u ON lower(u.username) = lower(s.seller)`;
+      const where = [];
+      const binds = [];
+      if (!isAdmin) where.push(`s.status = 'active'`);
+      if (sellerQ) { where.push('lower(s.seller) = lower(?)'); binds.push(sellerQ); }
+      if (q) { where.push('(lower(s.title) LIKE ? OR lower(s.description) LIKE ?)'); binds.push('%' + q.toLowerCase() + '%', '%' + q.toLowerCase() + '%'); }
+      if (where.length) sql += ' WHERE ' + where.join(' AND ');
+      sql += ' ORDER BY s.created_at DESC LIMIT ? OFFSET ?';
+      binds.push(perPage, (page - 1) * perPage);
+      const { results } = await env.DB.prepare(sql).bind(...binds).all();
+      return json({ ok: true, services: (results || []).map(shapeService), page, perPage });
+    }
+
+    if (path === '/services' && method === 'POST') {
+      const auth = await requireUser(env, request);
+      if (auth.error) return auth.error;
+      const body = await readBody(request);
+      const title = String(body.title || '').trim().slice(0, 120);
+      const description = String(body.description || '').trim().slice(0, 4000);
+      if (title.length < 3) return err('Service name must be at least 3 characters');
+      if (!description) return err('Description is required');
+      const priceCents = parsePrice(body);
+      if (priceCents == null) return err('Enter a valid price greater than 0');
+      const currency = SVC_CURRENCIES.includes(String(body.currency || 'EUR').toUpperCase())
+        ? String(body.currency || 'EUR').toUpperCase() : 'EUR';
+      const image = String(body.image || '').slice(0, 400);
+      const now = Date.now();
+      const res = await env.DB.prepare(
+        `INSERT INTO services (seller, title, description, price_cents, price_currency, image, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'active', ?)`
+      ).bind(auth.user.username, title, description, priceCents, currency, image, now).run();
+      const id = res.meta && res.meta.last_row_id;
+      const svc = id ? await loadService(env, id) : null;
+      return json({ ok: true, service: svc ? shapeService(svc) : null });
+    }
+
+    const svcMatch = path.match(/^\/services\/(\d+)$/);
+    const svcReviewsMatch = path.match(/^\/services\/(\d+)\/reviews$/);
+    const svcCommentsMatch = path.match(/^\/services\/(\d+)\/comments$/);
+    const svcCommentDelMatch = path.match(/^\/services\/(\d+)\/comments\/(\d+)$/);
+    const svcBuyMatch = path.match(/^\/services\/(\d+)\/buy$/);
+
+    if (svcMatch && method === 'GET') {
+      const svc = await loadService(env, Number(svcMatch[1]));
+      if (!svc) return err('Service not found', 404);
+      const viewer = await currentUser(env, request);
+      const isAdmin = !!(viewer && viewer.role === 'admin');
+      if (svc.status !== 'active' && !isAdmin && (!viewer || viewer.username !== svc.seller)) return err('Service not found', 404);
+      const [reviewsRes, commentsRes, summary, sellerRow] = await Promise.all([
+        env.DB.prepare(
+          `SELECT r.*, u.role AS author_role, u.banned AS author_banned
+           FROM service_reviews r LEFT JOIN users u ON u.username = r.author
+           WHERE r.service_id = ? ORDER BY r.created_at DESC LIMIT 100`
+        ).bind(svc.id).all(),
+        env.DB.prepare(
+          `SELECT c.*, u.role AS author_role, u.banned AS author_banned
+           FROM service_comments c LEFT JOIN users u ON u.username = c.author
+           WHERE c.service_id = ? ORDER BY c.created_at ASC LIMIT 200`
+        ).bind(svc.id).all(),
+        ratingSummary(env, svc.id),
+        env.DB.prepare('SELECT username, role, pfp, points, created_at, banned FROM users WHERE lower(username) = lower(?)').bind(svc.seller).first(),
+      ]);
+      return json({
+        ok: true,
+        service: shapeService(svc),
+        seller: sellerRow ? { username: sellerRow.username, role: sellerRow.role, pfp: mediaUrl(sellerRow.pfp), points: sellerRow.points || 0, created_at: sellerRow.created_at, banned: !!sellerRow.banned } : null,
+        rating: summary,
+        reviews: reviewsRes.results || [],
+        comments: commentsRes.results || [],
+        paymentsConfigured: !!env.STRIPE_SECRET_KEY,
+      });
+    }
+
+    if (svcMatch && method === 'PATCH') {
+      const auth = await requireUser(env, request);
+      if (auth.error) return auth.error;
+      const svc = await loadService(env, Number(svcMatch[1]));
+      if (!svc) return err('Service not found', 404);
+      if (auth.user.username !== svc.seller && auth.user.role !== 'admin') return err('Not allowed', 403);
+      const body = await readBody(request);
+      const title = body.title != null ? String(body.title).trim().slice(0, 120) : svc.title;
+      const description = body.description != null ? String(body.description).trim().slice(0, 4000) : svc.description;
+      if (title.length < 3) return err('Service name must be at least 3 characters');
+      if (!description) return err('Description is required');
+      let priceCents = svc.price_cents;
+      if (body.price != null || body.price_cents != null) {
+        priceCents = parsePrice(body);
+        if (priceCents == null) return err('Enter a valid price greater than 0');
+      }
+      const currency = body.currency && SVC_CURRENCIES.includes(String(body.currency).toUpperCase())
+        ? String(body.currency).toUpperCase() : svc.price_currency;
+      const image = body.image != null ? String(body.image).slice(0, 400) : svc.image;
+      const status = body.status === 'hidden' || body.status === 'active' ? body.status : svc.status;
+      await env.DB.prepare(
+        'UPDATE services SET title = ?, description = ?, price_cents = ?, price_currency = ?, image = ?, status = ? WHERE id = ?'
+      ).bind(title, description, priceCents, currency, image, status, svc.id).run();
+      const fresh = await loadService(env, svc.id);
+      return json({ ok: true, service: fresh ? shapeService(fresh) : null });
+    }
+
+    if (svcMatch && method === 'DELETE') {
+      const auth = await requireUser(env, request);
+      if (auth.error) return auth.error;
+      const svc = await loadService(env, Number(svcMatch[1]));
+      if (!svc) return err('Service not found', 404);
+      if (auth.user.username !== svc.seller && auth.user.role !== 'admin') return err('Not allowed', 403);
+      await env.DB.prepare('DELETE FROM service_reviews WHERE service_id = ?').bind(svc.id).run();
+      await env.DB.prepare('DELETE FROM service_comments WHERE service_id = ?').bind(svc.id).run();
+      await env.DB.prepare('DELETE FROM services WHERE id = ?').bind(svc.id).run();
+      return json({ ok: true });
+    }
+
+    if (svcReviewsMatch && method === 'POST') {
+      const auth = await requireUser(env, request);
+      if (auth.error) return auth.error;
+      const svc = await loadService(env, Number(svcReviewsMatch[1]));
+      if (!svc || svc.status !== 'active') return err('Service not found', 404);
+      if (auth.user.username.toLowerCase() === svc.seller.toLowerCase()) return err('You cannot review your own service', 403);
+      const body = await readBody(request);
+      const rating = parseInt(body.rating, 10);
+      if (!isFinite(rating) || rating < 1 || rating > 5) return err('Pick a star rating from 1 to 5');
+      const reviewBody = String(body.body || '').trim().slice(0, 2000);
+      const now = Date.now();
+      await env.DB.prepare(
+        `INSERT INTO service_reviews (service_id, author, rating, body, created_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(service_id, author) DO UPDATE SET rating = excluded.rating, body = excluded.body, created_at = excluded.created_at`
+      ).bind(svc.id, auth.user.username, rating, reviewBody, now).run();
+      const summary = await ratingSummary(env, svc.id);
+      return json({ ok: true, rating: summary });
+    }
+
+    if (svcReviewsMatch && method === 'DELETE') {
+      const auth = await requireUser(env, request);
+      if (auth.error) return auth.error;
+      await env.DB.prepare('DELETE FROM service_reviews WHERE service_id = ? AND author = ?')
+        .bind(Number(svcReviewsMatch[1]), auth.user.username).run();
+      const summary = await ratingSummary(env, Number(svcReviewsMatch[1]));
+      return json({ ok: true, rating: summary });
+    }
+
+    if (svcCommentsMatch && method === 'POST') {
+      const auth = await requireUser(env, request);
+      if (auth.error) return auth.error;
+      const svc = await loadService(env, Number(svcCommentsMatch[1]));
+      if (!svc || svc.status !== 'active') return err('Service not found', 404);
+      const body = await readBody(request);
+      const text = String(body.body || '').trim().slice(0, 1000);
+      if (!text) return err('Comment cannot be empty');
+      const now = Date.now();
+      const res = await env.DB.prepare(
+        'INSERT INTO service_comments (service_id, author, body, created_at) VALUES (?, ?, ?, ?)'
+      ).bind(svc.id, auth.user.username, text, now).run();
+      const id = res.meta && res.meta.last_row_id;
+      const row = id
+        ? await env.DB.prepare(
+            `SELECT c.*, u.role AS author_role, u.banned AS author_banned
+             FROM service_comments c LEFT JOIN users u ON u.username = c.author WHERE c.id = ?`
+          ).bind(id).first()
+        : null;
+      return json({ ok: true, comment: row });
+    }
+
+    if (svcCommentDelMatch && method === 'DELETE') {
+      const auth = await requireUser(env, request);
+      if (auth.error) return auth.error;
+      const cid = Number(svcCommentDelMatch[2]);
+      const row = await env.DB.prepare('SELECT author FROM service_comments WHERE id = ?').bind(cid).first();
+      if (!row) return err('Comment not found', 404);
+      if (row.author !== auth.user.username && auth.user.role !== 'admin') return err('Not allowed', 403);
+      await env.DB.prepare('DELETE FROM service_comments WHERE id = ?').bind(cid).run();
+      return json({ ok: true });
+    }
+
+    // ---- purchase via Stripe Checkout (real money to the seller) ----
+    // Requires env vars: STRIPE_SECRET_KEY (+ STRIPE_WEBHOOK_SECRET for the
+    // webhook). Without them the buy button reports that payments are not
+    // configured instead of pretending a purchase happened.
+    if (svcBuyMatch && method === 'POST') {
+      const auth = await requireUser(env, request);
+      if (auth.error) return auth.error;
+      const svc = await loadService(env, Number(svcBuyMatch[1]));
+      if (!svc || svc.status !== 'active') return err('Service not found', 404);
+      if (auth.user.username.toLowerCase() === svc.seller.toLowerCase()) return err('You cannot buy your own service', 403);
+      if (!env.STRIPE_SECRET_KEY) {
+        return err('Payments are not configured yet. The admin must connect Stripe to enable checkout.', 503);
+      }
+      const origin = new URL(request.url).origin;
+      const now = Date.now();
+      const ins = await env.DB.prepare(
+        `INSERT INTO orders (service_id, buyer, seller, amount_cents, currency, status, created_at)
+         VALUES (?, ?, ?, ?, ?, 'pending', ?)`
+      ).bind(svc.id, auth.user.username, svc.seller, svc.price_cents, svc.price_currency.toLowerCase(), now).run();
+      const orderId = ins.meta && ins.meta.last_row_id;
+      const form = new URLSearchParams();
+      form.set('mode', 'payment');
+      form.set('success_url', origin + '/services/' + svc.id + '/success');
+      form.set('cancel_url', origin + '/services/' + svc.id);
+      form.set('client_reference_id', String(orderId));
+      form.set('line_items[0][quantity]', '1');
+      form.set('line_items[0][price_data][currency]', svc.price_currency.toLowerCase());
+      form.set('line_items[0][price_data][unit_amount]', String(svc.price_cents));
+      form.set('line_items[0][price_data][product_data][name]', svc.title.slice(0, 120));
+      form.set('metadata[order_id]', String(orderId));
+      form.set('metadata[service_id]', String(svc.id));
+      form.set('metadata[buyer]', auth.user.username);
+      form.set('metadata[seller]', svc.seller);
+      let resp;
+      try {
+        resp = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer ' + env.STRIPE_SECRET_KEY,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: form.toString(),
+        });
+      } catch (e) {
+        return err('Payment provider unreachable. Please try again later.', 502);
+      }
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data || !data.url) {
+        return err('Stripe rejected the checkout session. Please try again later.', 502);
+      }
+      await env.DB.prepare('UPDATE orders SET stripe_session_id = ? WHERE id = ?').bind(data.id, orderId).run();
+      return json({ ok: true, url: data.url, orderId });
+    }
+
+    if (path === '/payments/stripe/webhook' && method === 'POST') {
+      if (!env.STRIPE_WEBHOOK_SECRET) return err('Webhook not configured', 503);
+      const raw = await request.text();
+      const sigHeader = request.headers.get('stripe-signature') || '';
+      const parts = {};
+      for (const kv of sigHeader.split(',')) {
+        const i = kv.indexOf('=');
+        if (i > 0) parts[kv.slice(0, i).trim()] = kv.slice(i + 1).trim();
+      }
+      if (!parts.t || !parts.v1) return err('Invalid signature', 400);
+      const signedPayload = parts.t + '.' + raw;
+      const key = await crypto.subtle.importKey(
+        'raw', new TextEncoder().encode(env.STRIPE_WEBHOOK_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
+      );
+      const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(signedPayload));
+      const expected = Array.from(new Uint8Array(mac)).map((b) => b.toString(16).padStart(2, '0')).join('');
+      let valid = expected.length === parts.v1.length;
+      if (valid) {
+        let diff = 0;
+        for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ parts.v1.charCodeAt(i);
+        valid = diff === 0;
+      }
+      if (!valid) return err('Invalid signature', 400);
+      let evt;
+      try { evt = JSON.parse(raw); } catch { return err('Bad payload', 400); }
+      if (evt && evt.type === 'checkout.session.completed' && evt.data && evt.data.object) {
+        const sess = evt.data.object;
+        const orderId = parseInt(sess.client_reference_id || (sess.metadata && sess.metadata.order_id) || '', 10);
+        if (isFinite(orderId)) {
+          await env.DB.prepare(
+            `UPDATE orders SET status = 'paid', paid_at = ?
+             WHERE id = ? AND status != 'paid'`
+          ).bind(Date.now(), orderId).run();
+        }
+      }
+      return json({ ok: true, received: true });
+    }
+
     // ---- stats ----
     if (path === '/stats' && method === 'GET') {
-      const [users, pastes, forumPosts, oldest, commentsTotal] = await Promise.all([
+      const [users, pastes, forumPosts, oldest, commentsTotal, newest] = await Promise.all([
         env.DB.prepare('SELECT COUNT(*) as c FROM users').first(),
         env.DB.prepare('SELECT COUNT(*) as c FROM pastes WHERE is_private = 0').first(),
         env.DB.prepare('SELECT COUNT(*) as c FROM forum_posts').first(),
         env.DB.prepare('SELECT MIN(created_at) as t FROM users').first(),
         env.DB.prepare('SELECT COUNT(*) as c FROM comments').first(),
+        env.DB.prepare('SELECT username, role, created_at FROM users ORDER BY created_at DESC, id DESC LIMIT 1').first(),
       ]);
       return json({
         ok: true,
@@ -713,6 +1142,7 @@ export async function onRequest(context) {
         forum_posts: forumPosts?.c || 0,
         comments: commentsTotal?.c || 0,
         since: oldest?.t || null,
+        newest: newest ? { username: newest.username, role: newest.role, created_at: newest.created_at } : null,
       });
     }
 
@@ -729,6 +1159,15 @@ export async function onRequest(context) {
          LIMIT 8`
       ).all();
       return json({ ok: true, operatives: results || [] });
+    }
+
+    if (path === '/widgets/recent-users' && method === 'GET') {
+      const { results } = await env.DB.prepare(
+        `SELECT username, role, banned, created_at FROM users
+         WHERE banned = 0
+         ORDER BY created_at DESC, id DESC LIMIT 8`
+      ).all();
+      return json({ ok: true, users: results || [] });
     }
 
     if (path === '/widgets/dispatches' && method === 'GET') {
@@ -997,6 +1436,14 @@ async function publicUser(user, env) {
     env.DB.prepare('SELECT COUNT(*) AS c FROM name_changes WHERE username = ?').bind(user.username).first(),
   ]);
   const pasteCount = await env.DB.prepare('SELECT COUNT(*) AS c FROM pastes WHERE author = ?').bind(user.username).first();
+  let followCounts = { followers: 0, following: 0 };
+  try {
+    const [fr, fg] = await Promise.all([
+      env.DB.prepare('SELECT COUNT(*) AS c FROM follows WHERE following = ?').bind(user.username).first(),
+      env.DB.prepare('SELECT COUNT(*) AS c FROM follows WHERE follower = ?').bind(user.username).first(),
+    ]);
+    followCounts = { followers: fr?.c || 0, following: fg?.c || 0 };
+  } catch (e) { /* follows table not migrated yet */ }
   return {
     username: user.username,
     role: user.role,
@@ -1007,6 +1454,7 @@ async function publicUser(user, env) {
     bio: user.bio || '',
     banned: !!user.banned,
     created_at: user.created_at,
+    follows: followCounts,
     stats: {
       points: user.points || 0,
       pastes: pasteCount?.c || 0,
